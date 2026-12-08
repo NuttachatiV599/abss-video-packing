@@ -24,11 +24,11 @@ services:
         condition: service_healthy
     environment:
       VP_DB_URL: postgresql+psycopg2://vp:${POSTGRES_PASSWORD:-vp}@postgres:5432/videopacking
-      VP_SECRET_KEY: ${SECRET_KEY:-change-me-to-a-long-random-string-32-plus}
+      VP_SECRET_KEY: ${SECRET_KEY:-fwLn2wGTrrcozozzctY7GilkmYyU1CB3SkUiF9foMXg=}
       VP_STORAGE_ROOT: /data/storage
       VP_LICENSE_MASTER_SECRET: ${LICENSE_MASTER_SECRET:-VP-MASTER-2026-ABSS-COLTD}
-      VP_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@abss.co.th}
-      VP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      VP_ADMIN_EMAIL: ${ADMIN_EMAIL:-nuttachati_v@abss.co.th}
+      VP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Geeravf@281030$}
       VP_CORS_ORIGINS: "*"
     volumes:
       - storage:/data/storage
