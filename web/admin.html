@@ -1,0 +1,1296 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Packing Admin</title>
+<link rel="stylesheet" href="theme.css"></head><body>
+<div id="root"></div>
+<div class="modal" id="modal" hidden><div class="box" id="mbox"></div></div>
+<div class="toast" id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>const _f=window.fetch.bind(window);window.fetch=(u,o)=>{const s=String(u);if(s.startsWith('/api')||s.includes('/api/')){const vp=window.VP||(function(){try{return parent&&parent.VP}catch(e){}})()||(function(){try{return top&&top.VP}catch(e){}})();if(vp)return vp.fetch(u,o);/* no fake backend — call real server */}return _f(u,o)};</script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dur=s=>pad(Math.floor(s/60))+':'+pad(Math.floor(s%60));
+const fdt=iso=>{const d=new Date(iso);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+const mb=b=>(b/1048576).toFixed(1)+' MB';
+const pill=(t,k)=>`<span class="pill ${k}">${esc(t)}</span>`;
+let tok=null;try{tok=sessionStorage.getItem('vp_tok')}catch(e){}
+let me=null;try{me=JSON.parse(sessionStorage.getItem('vp_me')||'null')}catch(e){}
+function applyRoleClass(){document.body.classList.toggle('as-manager',!!(me&&me.role!=='admin'))}applyRoleClass();
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2800)}
+async function api(path,opt={}){const h={...(opt.headers||{})};if(tok)h.Authorization='Bearer '+tok;
+ if(opt.json!==undefined){h['content-type']='application/json';opt.body=JSON.stringify(opt.json)}
+ const r=await fetch('/api'+path,{method:opt.method||'GET',headers:h,body:opt.body});
+ if(r.status===401&&tok){tok=null;me=null;try{sessionStorage.removeItem('vp_tok');sessionStorage.removeItem('vp_me')}catch(e){}applyRoleClass();shell();throw new Error('หมดเวลาเข้าสู่ระบบ')}
+ if(!r.ok){let d='';try{const j=await r.json();d=typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch(e){}throw new Error(d||('HTTP '+r.status))}
+ return r.status===204?null:r.json()}
+const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
+function modal(html,wire){$('#mbox').innerHTML=html;$('#modal').hidden=false;wire&&wire();const c=$('#mbox [data-close]');c&&(c.onclick=()=>$('#modal').hidden=true)}
+$('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').hidden=true};
+
+function loginView(){$('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px"><div class="brand" style="display:flex;align-items:center;justify-content:center;gap:10px"><span class="logo" style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#4f46e5);display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px">VP</span><b style="font-size:17px;letter-spacing:-.02em">Video Packing</b></div><h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">เข้าสู่ระบบ</h1><p class="note" style="text-align:center;margin:-6px 0 2px">สำหรับผู้ดูแลระบบและหัวหน้าทีม · พนักงานแพ็กใช้บัตรที่โต๊ะ</p><input id="u" placeholder="ชื่อผู้ใช้" autocomplete="username" value="admin"><input id="p" type="password" placeholder="รหัสผ่าน" autocomplete="current-password"><button class="btn pri" type="submit">เข้าสู่ระบบ</button><div class="loginHint"><div><b>Admin</b><code>admin</code> / <code>admin123</code></div><div><b>หัวหน้า / CS</b><code>supervisor</code> / <code>sup123</code></div><div><b>CS</b><code>cs1</code> / <code>cs123</code></div></div><div class="note" id="le"></div></form>`;
+ $('#lf').onsubmit=async e=>{e.preventDefault();try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:$('#u').value,password:$('#p').value})});
+  if(!r.ok)throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');const _d=await r.json();tok=_d.access_token;me=_d.user;try{sessionStorage.setItem('vp_tok',tok);sessionStorage.setItem('vp_me',JSON.stringify(me))}catch(e){}applyRoleClass();page=me&&me.role==='packer'?'record':'dash';shell()}catch(er){$('#le').textContent=er.message}}}
+const ICN={dash:'M3 12h4v9H3zM10 3h4v18h-4zM17 8h4v13h-4z',search:'M11 4a7 7 0 100 14 7 7 0 000-14zm10 17l-5.6-5.6',stations:'M4 7h16M4 12h16M4 17h10',users:'M12 12a4 4 0 100-8 4 4 0 000 8zm-8 9a8 8 0 0116 0',storage:'M5 7a7 3 0 1014 0 7 3 0 10-14 0zm0 0v10a7 3 0 0014 0V7',updates:'M4 12a8 8 0 0114-5.3L21 4m0 4V4h-4M20 12a8 8 0 01-14 5.3L3 20m0-4v4h4',audit:'M9 5h6a2 2 0 012 2v12a2 2 0 01-2 2H9a2 2 0 01-2-2V7a2 2 0 012-2zm0 4h6m-6 4h6m-6 4h3',settings:'M12 15a3 3 0 100-6 3 3 0 000 6zm7-3l2-1-2-3-2 1a7 7 0 00-2-1l-.5-2h-3L11 7a7 7 0 00-2 1l-2-1-2 3 2 1a7 7 0 000 2l-2 1 2 3 2-1a7 7 0 002 1l.5 2h3l.5-2a7 7 0 002-1l2 1 2-3-2-1a7 7 0 000-2z',profile:'M12 11a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',docs:'M4 4h12l4 4v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2zm12 0v4h4M7 13h10M7 17h7M7 9h5',license:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',record:'M12 20a8 8 0 100-16 8 8 0 000 16zm0-5a3 3 0 100-6 3 3 0 000 6z'};
+const PAGES={dash:'ภาพรวมวันนี้',search:'ค้นหา / ดูวิดีโอ',stations:'โต๊ะแพ็ก',users:'ผู้ใช้',storage:'การเก็บไฟล์',updates:'อัปเดตเวอร์ชัน',audit:'Audit Log',settings:'ตั้งค่า',profile:'โปรไฟล์ของฉัน',docs:'คู่มือการใช้งาน',license:'License',record:'บันทึกวิดีโอ'};
+const ADMIN_PGRP={ภาพรวม:['dash'],'ปฏิบัติการ':['search','stations','users'],'ระบบ':['storage','updates','license','settings','audit'],'ช่วยเหลือ':['docs']};
+const MGR_PGRP={'งานประจำวัน':['dash','search'],'สถานะระบบ':['stations'],'บัญชี':['profile','docs']};
+const PKR_PGRP={'งานของฉัน':['record','stations'],'บัญชี':['profile','docs']};
+const PGRP=ADMIN_PGRP;
+const PGRP_FOR=r=>r==='admin'?ADMIN_PGRP:(r==='packer'?PKR_PGRP:MGR_PGRP);
+const ico=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICN[k]}"/></svg>`;
+const ROLE_LABEL={admin:'ผู้ดูแลระบบ',manager:'หัวหน้า / CS',packer:'พนักงานแพ็ก'};
+let page='dash',cleanup=null;
+function shell(){if(!tok)return loginView();
+ $('#root').innerHTML=`<div class="app"><nav aria-label="เมนู"><div class="brand"><span class="logo">VP</span>Video Packing</div>${Object.entries(PGRP_FOR(me&&me.role||'admin')).map(([g,ks])=>`<div class="sec">${g}</div>${ks.map(k=>`<button data-p="${k}">${ico(k)} ${PAGES[k]}</button>`).join('')}`).join('')}<div class="spacer"></div>${me?`<div class="meCard"><div class="meAv">${esc((me.full_name||me.username||'U').charAt(0).toUpperCase())}</div><div class="meInfo"><div class="meName">${esc(me.full_name||me.username||'')}</div><div class="meRole">${ROLE_LABEL[me.role]||me.role}</div></div></div>`:''}<button id="out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg> ออกจากระบบ</button></nav><main id="main"></main></div>`;
+ document.querySelectorAll('nav [data-p]').forEach(b=>b.onclick=()=>go(b.dataset.p));$('#out').onclick=()=>{tok=null;me=null;try{sessionStorage.removeItem('vp_tok');sessionStorage.removeItem('vp_me')}catch(e){}applyRoleClass();if(typeof removeAddFab==='function')removeAddFab();shell()};go(page)}
+function go(p,arg){if(cleanup){cleanup();cleanup=null}page=p==='watch'?'search':p;
+ document.querySelectorAll('nav [data-p]').forEach(b=>b.dataset.p===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ guard(V[p])(arg);scrollTo(0,0)}
+const stn=s=>s.online?pill('ออนไลน์','ok'):pill('ออฟไลน์','err');
+const V={};
+V.dash=async()=>{const[s,st]=await Promise.all([api('/stats/today'),api('/stations')]);
+ const bad=st.filter(x=>!x.online||x.status.camera_ok===false);
+ $('#main').innerHTML=`<h1>ภาพรวมวันนี้</h1><div class="kpis">
+ <div class="card kpi"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2h8m5-10l-5 5 5 5M13 10l5 5-5 5"/></svg></div><div class="n">${s.packed_today}</div><div class="l">คลิปวันนี้</div></div>
+ <div class="card kpi"><div class="d" style="background:var(--okbg);color:var(--ok)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg></div><div class="n">${s.stations_online}/${s.stations_total}</div><div class="l">โต๊ะออนไลน์</div></div>
+ <div class="card kpi"><div class="d" style="background:var(--infobg);color:var(--info)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div><div class="n">${s.avg_duration_s==null?'—':dur(s.avg_duration_s)}</div><div class="l">เวลาแพ็กเฉลี่ย (นาที:วินาที)</div></div>
+ <div class="card kpi"><div class="d" style="background:var(--warnbg);color:var(--warn)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7l7-7 7 7"/></svg></div><div class="n">${s.upload_backlog}</div><div class="l">ไฟล์ค้างอัปโหลด</div></div></div>
+ <div class="card"><h2>ต้องดูแล</h2>${bad.length?`<div class="scroll"><table class="tbl"><tbody>${bad.map(x=>`<tr><td>${x.online?pill('กล้องหลุด','err'):pill('ออฟไลน์','err')}</td><td><b>${esc(x.code)}</b> ${esc(x.name)}</td><td class="note">${x.last_heartbeat?'สัญญาณล่าสุด '+fdt(x.last_heartbeat):'ยังไม่เคยเชื่อมต่อ'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">ไม่มีเรื่องที่ต้องดูแล</div>'}</div>`};
+V.search=async()=>{const[st,us]=await Promise.all([api('/stations'),api('/users')]);
+ $('#main').innerHTML=`<h1>ค้นหา / ดูวิดีโอ</h1><div class="filters f"><input type="search" id="q" placeholder="Order Code (บางส่วนก็ได้)" style="flex:1;min-width:200px">
+ <input type="date" id="d1" title="ตั้งแต่"><input type="date" id="d2" title="ถึง"><select id="fs"><option value="">ทุกโต๊ะ</option>${st.map(s=>`<option value="${s.id}">${esc(s.code)}</option>`).join('')}</select>
+ <select id="fu"><option value="">ทุกคน</option>${us.map(u=>`<option value="${u.id}">${esc(u.full_name||u.username)}</option>`).join('')}</select></div>
+ <div class="card scroll"><table class="tbl"><thead><tr><th>Order</th><th>ส่วน</th><th>เริ่ม</th><th>ความยาว</th><th>โต๊ะ</th><th>พนักงาน</th><th>สถานะ</th></tr></thead><tbody id="rows"></tbody></table><div class="note" id="cnt" style="margin-top:8px"></div></div>`;
+ let t;const draw=guard(async()=>{const p=new URLSearchParams();[['q','order_code'],['d1','date_from'],['d2','date_to'],['fs','station_id'],['fu','user_id']].forEach(([i,k])=>{const v=$('#'+i).value;if(v)p.set(k,v)});p.set('limit','50');
+  const r=await api('/recordings?'+p);$('#cnt').textContent=`พบ ${r.total} คลิป`+(r.total>r.items.length?` (แสดง ${r.items.length} รายการล่าสุด)`:'');
+  $('#rows').innerHTML=r.items.length?r.items.map(x=>`<tr class="row" data-id="${x.id}" tabindex="0"><td class="mono"><b>${esc(x.order_code)}</b></td><td>${x.part>1?pill('ส่วน '+x.part,'warn'):'1'}</td><td class="mono">${fdt(x.started_at)}</td><td class="mono">${dur(x.duration_s)}</td><td>${esc(x.station_code)}</td><td>${esc(x.user_name||'—')}</td><td>${x.tier==='archive'?pill('Archive','mut'):pill('พร้อมดู','ok')} ${x.legal_hold?pill('HOLD','err'):''} ${x.stop_reason!=='scan'&&x.stop_reason!=='next_order'?pill({timeout:'หยุดอัตโนมัติ',camera_lost:'กล้องหลุด',shutdown:'ปิดโปรแกรม'}[x.stop_reason]||x.stop_reason,'mut'):''}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">ไม่พบคลิปที่ตรงกับเงื่อนไข</td></tr>';
+  document.querySelectorAll('#rows tr.row').forEach(tr=>{const o=()=>go('watch',tr.dataset.id);tr.onclick=o;tr.onkeydown=e=>{if(e.key==='Enter')o()}})});
+ ['q','d1','d2','fs','fu'].forEach(i=>$('#'+i).oninput=()=>{clearTimeout(t);t=setTimeout(draw,250)});draw()};
+V.watch=async id=>{const[r,m]=await Promise.all([api('/recordings/'+id),api('/recordings/'+id+'/media-url')]);
+ $('#main').innerHTML=`<div class="head"><button class="btn" id="back">← กลับ</button><h1 class="mono">${esc(r.order_code)}${r.part>1?' · ส่วน '+r.part:''}</h1></div>
+ <div class="player"><div class="card"><video id="v" controls playsinline preload="metadata" src="${m.url}"><track id="trk" kind="subtitles" srclang="th" label="ข้อมูลซ้อน" src="${m.vtt||m.url+'/osd.vtt'}"></video>
+ <div class="ctl" id="sp"><span class="note">ความเร็ว</span>${[.5,1,1.5,2,4].map(v=>`<button class="btn" data-v="${v}">${v}×</button>`).join('')}<label style="margin-left:auto" class="note"><input type="checkbox" id="vtt"> แสดงข้อมูลซ้อน (VTT)</label></div>
+ <p class="note">คลิปที่ผ่านขั้นตอนฝังข้อมูลแล้วมีเลขออเดอร์และเวลาอยู่บนภาพอยู่แล้ว · คีย์ลัด: Space เล่น/หยุด, ←/→ ข้าม 5 วินาที</p></div>
+ <div class="card"><h2>รายละเอียด</h2><dl class="kv"><dt>Order</dt><dd class="mono">${esc(r.order_code)}</dd><dt>โต๊ะ</dt><dd>${esc(r.station_code)} · ${esc(r.station_name)}</dd><dt>พนักงาน</dt><dd>${esc(r.user_name||'—')}</dd><dt>เริ่ม</dt><dd class="mono">${fdt(r.started_at)}</dd><dt>ความยาว</dt><dd class="mono">${dur(r.duration_s)} · ${mb(r.size_bytes)}</dd><dt>เหตุผลที่หยุด</dt><dd>${esc(r.stop_reason)}</dd><dt>ที่เก็บ</dt><dd>${r.tier==='archive'?'Archive':'Hot'}</dd><dt>สถานะ</dt><dd>${r.legal_hold?pill('LEGAL HOLD','err'):pill('ปกติ','ok')}</dd></dl>
+ <div class="ctl" style="margin-top:14px"><button class="btn pri" id="share">แชร์ลิงก์</button><a class="btn" href="${m.url}" download="${esc(r.order_code)}.mp4" style="text-decoration:none;color:inherit">ดาวน์โหลด</a><button class="btn" id="hold">${r.legal_hold?'ปลด Legal hold':'ตั้ง Legal hold'}</button><button class="btn" id="del" style="color:var(--err)">ลบ</button></div></div></div>`;
+ const v=$('#v');v.textTracks[0].mode='hidden';$('#vtt').onchange=e=>v.textTracks[0].mode=e.target.checked?'showing':'hidden';
+ document.querySelectorAll('#sp [data-v]').forEach(b=>b.onclick=()=>v.playbackRate=+b.dataset.v);
+ const key=e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target.type!=='checkbox')return;if(e.key===' '){e.preventDefault();v.paused?v.play():v.pause()}if(e.key==='ArrowRight')v.currentTime+=5;if(e.key==='ArrowLeft')v.currentTime-=5};
+ addEventListener('keydown',key);cleanup=()=>removeEventListener('keydown',key);
+ $('#back').onclick=()=>go('search');
+ $('#hold').onclick=guard(async()=>{await api(`/recordings/${id}/hold?hold=${!r.legal_hold}`,{method:'POST'});toast(r.legal_hold?'ปลด Legal hold แล้ว':'ตั้ง Legal hold แล้ว — จะไม่ถูกลบอัตโนมัติ');go('watch',id)});
+ $('#del').onclick=()=>modal(`<h2>ลบคลิปนี้?</h2><div class="note">ไฟล์จะถูกลบถาวร ข้อมูลการบันทึกยังเก็บใน Audit Log</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">ลบถาวร</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/recordings/'+id,{method:'DELETE'});$('#modal').hidden=true;toast('ลบแล้ว');go('search')}));
+ $('#share').onclick=()=>modal(`<h2>สร้างลิงก์แชร์ให้ลูกค้า / ขนส่ง</h2><div class="f" style="display:grid;gap:10px"><label>หมดอายุใน <select id="sd"><option value="1">1 วัน</option><option value="7" selected>7 วัน</option><option value="30">30 วัน</option></select></label><label><input type="checkbox" id="sh" checked> ซ่อนชื่อพนักงานในข้อมูลซ้อน (แนะนำ ตาม PDPA)</label></div><div id="so"></div><div class="head"><button class="btn" data-close>ปิด</button><button class="btn pri" id="mk">สร้างลิงก์</button></div>`,()=>$('#mk').onclick=guard(async()=>{
+  const x=await api(`/recordings/${id}/share`,{method:'POST',json:{days:+$('#sd').value,hide_names:$('#sh').checked}});const link=location.origin+'/s/'+x.url.split('/').pop();
+  $('#so').innerHTML=`<code id="lk">${esc(link)}</code><div class="ctl"><button class="btn" id="cp">คัดลอก</button></div>`;$('#cp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link).then(()=>toast('คัดลอกแล้ว'),()=>toast('คัดลอกเองจากช่องด้านบน'))}}))};
+V.stations=async()=>{const st=await api('/stations');
+ $('#main').innerHTML=`<div class="head"><h1>โต๊ะแพ็ก</h1><button class="btn pri" id="add">+ เพิ่มโต๊ะ</button></div><div class="card scroll"><table class="tbl"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th><th>กำลังบันทึก</th><th>กล้อง</th><th>ดิสก์ว่าง</th><th>คิวส่ง</th><th>เวอร์ชัน</th><th></th></tr></thead><tbody>${st.length?st.map(x=>`<tr><td class="mono"><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${stn(x)}</td><td class="mono">${esc(x.status.current_order||'—')}</td><td>${x.status.camera_ok===false?pill('หลุด','err'):x.online?pill('ปกติ','ok'):'—'}</td><td>${x.status.disk_free_gb??'—'} GB</td><td>${x.status.queue_len?pill(x.status.queue_len+' ไฟล์','warn'):'0'}</td><td class="mono">${esc(x.status.version||'—')}</td><td><button class="btn" data-rot="${x.id}">หมุนโทเคน</button></td></tr>`).join(''):'<tr><td colspan="9" class="empty">ยังไม่มีโต๊ะ</td></tr>'}</tbody></table></div><p class="note">โทเคนใช้ใส่ใน <code>client.json</code> ของเครื่องลูก แสดงครั้งเดียวตอนสร้าง</p>`;
+ const tokenModal=r=>modal(`<h2>โทเคนของ ${esc(r.code)}</h2><div class="note">คัดลอกเก็บไว้ ระบบจะไม่แสดงอีก</div><code>${esc(r.device_token)}</code><div class="head"><span></span><button class="btn pri" data-close>ปิด</button></div>`);
+ $('#add').onclick=()=>modal(`<h2>เพิ่มโต๊ะแพ็ก</h2><div class="f" style="display:grid;gap:10px"><input id="c" placeholder="รหัส เช่น PK-05"><input id="n" placeholder="ชื่อ เช่น โต๊ะแพ็ก 5"></div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">สร้าง</button></div>`,()=>$('#ok').onclick=guard(async()=>{const r=await api('/stations',{method:'POST',json:{code:$('#c').value.trim(),name:$('#n').value.trim()}});tokenModal(r);go('stations')}));
+ document.querySelectorAll('[data-rot]').forEach(b=>b.onclick=()=>modal(`<h2>หมุนโทเคน?</h2><div class="note">โทเคนเก่าจะใช้ไม่ได้ทันที ต้องแก้ client.json ของโต๊ะนั้น</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">หมุนโทเคน</button></div>`,()=>$('#ok').onclick=guard(async()=>{tokenModal(await api(`/stations/${b.dataset.rot}/rotate-token`,{method:'POST'}))})))};
+V.users=async()=>{const us=await api('/users');
+ $('#main').innerHTML=`<div class="head"><h1>ผู้ใช้</h1><button class="btn pri" id="add">+ เพิ่มผู้ใช้</button></div><div class="card scroll"><table class="tbl"><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>สิทธิ์</th><th>รหัสบัตร</th><th>สถานะ</th></tr></thead><tbody>${us.map(u=>`<tr><td class="mono">${esc(u.username)}</td><td>${esc(u.full_name)}</td><td>${pill(u.role,u.role==='admin'?'err':'ok')}</td><td class="mono">${esc(u.badge_code||'—')}</td><td>${u.active?pill('ใช้งาน','ok'):pill('ปิด','mut')}</td></tr>`).join('')}</tbody></table></div>`;
+ $('#add').onclick=()=>modal(`<h2>เพิ่มผู้ใช้</h2><div class="f" style="display:grid;gap:10px"><input id="un" placeholder="ชื่อผู้ใช้ (ภาษาอังกฤษ)"><input id="fn" placeholder="ชื่อ-นามสกุล"><input id="bc" placeholder="รหัสบาร์โค้ดบนบัตร เช่น EMP005"><select id="rl"><option value="packer">packer (พนักงานแพ็ก)</option><option value="admin">admin</option></select><input id="pw" type="password" placeholder="รหัสผ่าน (เฉพาะ admin)"></div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">สร้าง</button></div>`,()=>$('#ok').onclick=guard(async()=>{
+  const j={username:$('#un').value.trim(),full_name:$('#fn').value.trim(),role:$('#rl').value};if($('#bc').value.trim())j.badge_code=$('#bc').value.trim();if($('#pw').value)j.password=$('#pw').value;
+  await api('/users',{method:'POST',json:j});$('#modal').hidden=true;toast('สร้างผู้ใช้แล้ว');go('users')}))};
+V.storage=async()=>{const r=await api('/settings/retention');const P={...r.policy};const T=r.tiers;
+ $('#main').innerHTML=`<h1>การเก็บไฟล์</h1><div class="kpis"><div class="card kpi"><div class="n">${(T.hot||{clips:0}).clips}</div><div class="l">คลิปใน Hot · ${(T.hot||{gb:0}).gb} GB · ว่าง ${r.disk.hot.free_gb??'—'} GB</div></div><div class="card kpi"><div class="n">${(T.archive||{clips:0}).clips}</div><div class="l">คลิปใน Archive · ${(T.archive||{gb:0}).gb} GB · ว่าง ${r.disk.archive.free_gb??'—'} GB</div></div></div>
+ <div class="card f" style="display:grid;gap:14px"><label><input type="checkbox" id="on" ${P.enabled?'checked':''}> เปิดใช้งานการย้ายและลบอัตโนมัติ</label>
+ <div class="filters"><label>เก็บใน Hot <input type="number" id="hot" min="1" value="${P.hot_days}" style="width:90px"> วัน</label><label>เก็บรวมทั้งหมด (แล้วลบ) <input type="number" id="tot" min="${r.min_total_days}" value="${P.total_days}" style="width:90px"> วัน</label></div>
+ <div id="tl"></div><div id="msg"></div><div class="head"><span class="note">คลิปที่ติด Legal hold ไม่ถูกลบ · ไฟล์ถูกตรวจ checksum ใน Archive ก่อนลบต้นฉบับ</span><span><button class="btn" id="dry">ทดลองรัน (ไม่ลบจริง)</button> <button class="btn pri" id="save">บันทึก</button> <button class="btn" id="run" style="color:var(--err)">รันตอนนี้</button></span></div></div>`;
+ const read=()=>({enabled:$('#on').checked,hot_days:+$('#hot').value,total_days:+$('#tot').value});
+ const draw=()=>{const p=read(),bad=p.total_days<r.min_total_days?`ต้องเก็บรวมอย่างน้อย ${r.min_total_days} วัน`:p.hot_days<1?'Hot ต้องอย่างน้อย 1 วัน':p.hot_days>p.total_days?'Hot ต้องไม่เกินจำนวนวันรวม':'';
+  $('#msg').innerHTML=bad?pill(bad,'err'):'';['save','dry','run'].forEach(i=>$('#'+i).disabled=!!bad);
+  $('#tl').innerHTML=bad?'':`<div class="tl"><div style="flex:${p.hot_days};background:var(--acc);color:var(--accfg)">Hot ${p.hot_days} วัน</div>${p.total_days>p.hot_days?`<div style="flex:${p.total_days-p.hot_days};background:var(--warnbg);color:var(--warn)">Archive ${p.total_days-p.hot_days} วัน</div>`:''}<div style="flex:.35;background:var(--errbg);color:var(--err)">ลบ</div></div>`};
+ ['on','hot','tot'].forEach(i=>$('#'+i).oninput=draw);draw();
+ const show=x=>$('#msg').innerHTML=pill(`${x.dry_run?'ทดลองรัน':'ผลการรัน'}: ย้ายไป Archive ${x.archived} คลิป (${(x.archived_bytes/1e9).toFixed(2)} GB) · ลบ ${x.deleted} คลิป (${(x.deleted_bytes/1e9).toFixed(2)} GB)${x.held_past_limit?' · ติด Hold '+x.held_past_limit:''}${x.skipped?' · ข้าม '+x.skipped:''}`,'warn');
+ $('#save').onclick=guard(async()=>{const x=await api('/settings/retention',{method:'PUT',json:read()});toast('บันทึกแล้ว');show(x.preview)});
+ $('#dry').onclick=guard(async()=>{await api('/settings/retention',{method:'PUT',json:read()});show(await api('/retention/run?dry_run=true',{method:'POST'}))});
+ $('#run').onclick=()=>modal(`<h2>รันตอนนี้?</h2><div class="note">การลบไฟล์ย้อนกลับไม่ได้ ควรกด "ทดลองรัน" ดูผลก่อน</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">รันจริง</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/settings/retention',{method:'PUT',json:read()});const x=await api('/retention/run?dry_run=false',{method:'POST'});$('#modal').hidden=true;show(x)}))};
+V.updates=async()=>{const rl=await api('/releases');
+ $('#main').innerHTML=`<h1>อัปเดตเวอร์ชันเครื่องลูก</h1><div class="card scroll"><table class="tbl"><thead><tr><th>เวอร์ชัน</th><th>ขนาด</th><th>ทยอยปล่อยให้</th><th>สถานะ</th><th>ล้มเหลว</th><th>หมายเหตุ</th><th></th></tr></thead><tbody>${rl.length?rl.map(x=>`<tr><td class="mono"><b>${esc(x.version)}</b></td><td>${mb(x.size_bytes)}</td><td><select data-pct="${esc(x.version)}">${[0,5,25,50,100].map(p=>`<option value="${p}" ${p===x.rollout_percent?'selected':''}>${p}%</option>`).join('')}${[0,5,25,50,100].includes(x.rollout_percent)?'':`<option selected>${x.rollout_percent}%</option>`}</select></td><td>${x.active?pill('ใช้งาน','ok'):pill('หยุดปล่อย','err')} ${x.signature?pill('ลงลายเซ็น','mut'):''}</td><td>${x.failures?pill(x.failures+' โต๊ะ','err'):'0'}</td><td class="note">${esc(x.notes)}</td><td><button class="btn" data-act="${esc(x.version)}" data-on="${x.active}">${x.active?'หยุดปล่อย':'เปิดอีกครั้ง'}</button></td></tr>`).join(''):'<tr><td colspan="7" class="empty">ยังไม่มีเวอร์ชันที่อัปโหลด</td></tr>'}</tbody></table></div>
+ <p class="note">อัปโหลดด้วย <code>python tools/build_release.py 1.1.0 --server … --admin-token …</code> เริ่มที่ 0% แล้วค่อยเพิ่มเป็น 5% → 25% → 100% เครื่องจะสลับเวอร์ชันเฉพาะตอนว่าง และถอยกลับเองถ้าเวอร์ชันใหม่เปิดไม่ขึ้น หากมี 2 โต๊ะถอยกลับ ระบบหยุดปล่อยให้เอง</p>`;
+ document.querySelectorAll('[data-pct]').forEach(s=>s.onchange=guard(async()=>{await api('/releases/'+s.dataset.pct,{method:'PATCH',json:{rollout_percent:parseInt(s.value)}});toast('ปรับการทยอยปล่อยแล้ว')}));
+ document.querySelectorAll('[data-act]').forEach(b=>b.onclick=guard(async()=>{await api('/releases/'+b.dataset.act,{method:'PATCH',json:{active:b.dataset.on!=='true'}});go('updates')}))};
+V.audit=async()=>{const a=await api('/audit?limit=200');const N={login:'เข้าสู่ระบบ',login_failed:'เข้าสู่ระบบไม่สำเร็จ',share_create:'สร้างลิงก์แชร์',share_view:'เปิดลิงก์แชร์',recording_delete:'ลบคลิป',retention_delete:'ลบอัตโนมัติ',retention_archive:'ย้ายไป Archive',retention_policy_change:'แก้นโยบายเก็บไฟล์',station_create:'เพิ่มโต๊ะ',station_rotate_token:'หมุนโทเคน',release_upload:'อัปโหลดเวอร์ชัน',release_update:'ปรับการปล่อยเวอร์ชัน',release_auto_halt:'หยุดปล่อยเวอร์ชันอัตโนมัติ',client_update_ok:'โต๊ะอัปเดตสำเร็จ',client_update_failed:'โต๊ะอัปเดตไม่สำเร็จ'};
+ $('#main').innerHTML=`<h1>Audit Log</h1><div class="card scroll"><table class="tbl"><thead><tr><th>เวลา</th><th>การกระทำ</th><th>รายละเอียด</th></tr></thead><tbody>${a.map(x=>`<tr><td class="mono">${fdt(x.at)}</td><td>${esc(N[x.action]||x.action)}</td><td class="mono note">${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>`};
+
+V.settings=async()=>{
+ const s=await api('/settings');
+ const SEC=k=>t('settings.sections.'+k);
+ const SECTIONS=[
+  {k:'camera',t:SEC('camera'),d:'ค่าเริ่มต้นสำหรับโต๊ะทุกตัว ค่าเฉพาะโต๊ะแก้ได้ที่หน้า "โต๊ะแพ็ก"'},
+  {k:'osd',t:SEC('osd'),d:'ข้อความที่ถูกฝังลงบนวิดีโอก่อนอัปโหลด'},
+  {k:'barcode',t:SEC('barcode'),d:'รูปแบบของบัตรพนักงานและออเดอร์'},
+  {k:'storage',t:SEC('storage'),d:'ปลายทาง Archive และการตรวจสอบไฟล์'},
+  {k:'upload',t:SEC('upload'),d:'ความเร็ว ขนาดชิ้นส่วน และการกลับมาทำต่อ'},
+  {k:'alerts',t:SEC('alerts'),d:'Webhook ไปที่ Line / Slack / Teams และเงื่อนไขเตือน'},
+  {k:'security',t:SEC('security'),d:'อายุโทเคน ลิงก์แชร์ และสิทธิ์เข้าถึง'},
+  {k:'updates',t:SEC('updates'),d:'นโยบายการปล่อยและการตรวจลายเซ็น'},
+  {k:'integrations',t:SEC('integrations'),d:'WMS / ERP webhook และ API tokens'},
+  {k:'audit',t:SEC('audit'),d:'ระยะเวลาเก็บ log และ Legal hold'},
+  {k:'branding',t:SEC('branding'),d:'ชื่อบริษัท โลโก้ และ watermark บนลิงก์แชร์'},
+  {k:'email_otp',t:SEC('email_otp'),d:'ตั้งค่าเพื่อส่ง OTP จริงไปยังอีเมลผู้ใช้ · ค่านี้เก็บในเบราว์เซอร์ของคุณเท่านั้น'},
+ ];
+ let cur='camera';
+ const navHTML=()=>`<div class="settingsNav">${SECTIONS.map(x=>`<button data-s="${x.k}" aria-pressed="${x.k===cur}">${esc(x.t)}</button>`).join('')}</div>`;
+ const renderSec=()=>{const S=SECTIONS.find(x=>x.k===cur);const BODY=BUILD[cur]();
+  return `<div class="section"><div class="sTitle"><div><h2 style="margin:0">${esc(S.t)}</h2><p>${esc(S.d)}</p></div><div class="ctl"><button class="btn" id="reset">${t('settings.resetBtn')}</button><button class="btn pri" id="save">${t('settings.saveBtn')}</button></div></div>${BODY}</div>`};
+ const read=()=>{const o={};document.querySelectorAll('[data-k]').forEach(el=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='number')v=el.value===''?null:+el.value;else v=el.value;o[el.dataset.k]=v});return o};
+
+ const BUILD={
+  camera:()=>`<div class="card"><div class="grid2">
+    ${f('rtsp_template','RTSP URL template','rtsp://user:pass@HOST:554/cam/realmonitor?channel=1&subtype=0',s.camera.rtsp_template,'ใช้ HOST เป็นตัวแทน IP ของกล้องแต่ละตัว')}
+    ${sel('codec','Codec',[['h264','H.264 (แนะนำ)'],['h265','H.265 / HEVC'],['auto','ตรวจอัตโนมัติ']],s.camera.codec)}
+    ${sel('profile','Stream profile',[['main','Main (คมชัด)'],['sub','Sub (เบากว่า)']],s.camera.profile)}
+    ${num('preroll_s','Pre-roll (วินาที)',s.camera.preroll_s,0,30,'อัดก่อนสแกนย้อนหลัง')}
+    ${num('segment_s','ขนาด segment (วินาที)',s.camera.segment_s,2,60)}
+    ${num('auto_stop_s','หยุดอัตโนมัติเมื่อถึง (วินาที)',s.camera.auto_stop_s,60,3600)}
+    ${num('min_keep_s','คลิปต่ำกว่า N วินาที ไม่เก็บ',s.camera.min_keep_s,0,60)}
+    ${num('camera_lost_timeout_s','ไม่มีสัญญาณเกิน (วินาที) → แจ้งเตือน',s.camera.camera_lost_timeout_s,2,120)}
+    ${chk('reconnect_auto','เชื่อมต่อกล้องซ้ำอัตโนมัติ',s.camera.reconnect_auto)}
+    ${chk('record_audio','บันทึกเสียง',s.camera.record_audio)}
+  </div></div>`,
+  osd:()=>`<div class="card"><div class="grid2">
+    ${chk('enabled','เปิดใช้งาน OSD',s.osd.enabled)}
+    ${sel('position','ตำแหน่ง',[['tl','ซ้ายบน'],['tr','ขวาบน'],['bl','ซ้ายล่าง'],['br','ขวาล่าง']],s.osd.position)}
+    ${num('font_size','ขนาดอักษร (px)',s.osd.font_size,10,72)}
+    ${num('bg_opacity','ความทึบพื้นหลัง (%)',s.osd.bg_opacity,0,100)}
+    ${f('date_format','รูปแบบวันเวลา','YYYY-MM-DD HH:mm:ss',s.osd.date_format)}
+    ${f('order_prefix','ข้อความนำหน้าออเดอร์','ORDER',s.osd.order_prefix)}
+    ${chk('show_user','แสดงชื่อพนักงานบนภาพ',s.osd.show_user,'ปิดเพื่อให้ตรง PDPA · ยังเก็บไว้ใน VTT')}
+    ${chk('show_station','แสดงรหัสโต๊ะ',s.osd.show_station)}
+  </div></div>`,
+  barcode:()=>`<div class="card"><div class="grid2">
+    ${f('badge_regex','Regex ของบัตรพนักงาน','^EMP\\d+$',s.barcode.badge_regex,'ใช้ตัดสินว่าสิ่งที่สแกนเป็นบัตร ไม่ใช่ออเดอร์')}
+    ${f('order_regex','Regex ของออเดอร์','^SO-\\d+$',s.barcode.order_regex)}
+    ${num('min_length','ความยาวต่ำสุด',s.barcode.min_length,1,30)}
+    ${num('enter_timeout_ms','เวลารอ Enter สูงสุด (ms)',s.barcode.enter_timeout_ms,50,2000)}
+    ${f('strip_prefix','ตัดอักขระนำหน้า (ถ้ามี)','',s.barcode.strip_prefix)}
+    ${f('strip_suffix','ตัดอักขระตามหลัง (ถ้ามี)','',s.barcode.strip_suffix)}
+  </div></div>`,
+  storage:()=>`<div class="card"><div class="grid2">
+    ${sel('archive_type','ประเภท Archive',[['smb','SMB (Synology / QNAP / Windows Share)'],['nfs','NFS'],['s3','S3 compatible (MinIO / Wasabi)'],['local','โฟลเดอร์บนเครื่อง']],s.storage.archive_type)}
+    ${f('archive_host','Host / IP','192.168.1.50',s.storage.archive_host)}
+    ${f('archive_share','Share / Bucket','video-packing',s.storage.archive_share)}
+    ${f('archive_user','Username','',s.storage.archive_user)}
+    ${f('archive_password','Password','',s.storage.archive_password,'เก็บแบบเข้ารหัสในฐานข้อมูล',true)}
+    ${f('archive_mount','Mount point ที่ server','/mnt/archive',s.storage.archive_mount)}
+    ${chk('verify_sha256','ตรวจ SHA-256 ก่อนลบต้นฉบับ',s.storage.verify_sha256)}
+    ${num('min_free_gb_warn','ดิสก์ว่างต่ำกว่า N GB → เตือน',s.storage.min_free_gb_warn,1,2000)}
+  </div></div>`,
+  upload:()=>`<div class="card"><div class="grid2">
+    ${num('max_concurrent','จำนวนไฟล์ส่งขนานกัน (ต่อโต๊ะ)',s.upload.max_concurrent,1,10)}
+    ${num('chunk_size_kb','ขนาดชิ้นส่วน (KB)',s.upload.chunk_size_kb,64,8192)}
+    ${num('bandwidth_mbps','จำกัดแบนด์วิดธ์ (Mbps, 0=ไม่จำกัด)',s.upload.bandwidth_mbps,0,1000)}
+    ${num('retry_max','จำนวนครั้งที่ลองใหม่',s.upload.retry_max,1,100)}
+    ${num('heartbeat_s','ส่ง heartbeat ทุก (วินาที)',s.upload.heartbeat_s,5,300)}
+    ${chk('verify_after','ตรวจ SHA-256 หลังอัปโหลด',s.upload.verify_after)}
+    ${chk('resume_on_restart','เริ่มต่อไฟล์ค้างเมื่อเปิดโปรแกรม',s.upload.resume_on_restart)}
+  </div></div>`,
+  alerts:()=>`<div class="card"><div class="grid2">
+    ${sel('webhook_type','ชนิด webhook',[['none','ปิดใช้งาน'],['line','Line Notify / Messaging API'],['slack','Slack'],['teams','Microsoft Teams'],['discord','Discord'],['generic','Generic JSON']],s.alerts.webhook_type)}
+    ${f('webhook_url','Webhook URL','https://notify-api.line.me/api/notify',s.alerts.webhook_url,'',true)}
+    ${f('webhook_token','Token (ถ้าต้องใช้)','',s.alerts.webhook_token,'',true)}
+    ${num('camera_down_min','กล้องหลุดเกิน (นาที)',s.alerts.camera_down_min,1,60)}
+    ${num('offline_min','โต๊ะออฟไลน์เกิน (นาที)',s.alerts.offline_min,1,120)}
+    ${num('disk_warn_gb','ดิสก์ว่างต่ำกว่า (GB)',s.alerts.disk_warn_gb,1,2000)}
+    ${num('queue_warn','คิวค้างเกิน (ไฟล์)',s.alerts.queue_warn,1,500)}
+    ${chk('daily_summary','ส่งสรุปรายวัน',s.alerts.daily_summary)}
+    ${f('summary_emails','อีเมลผู้รับสรุป (คั่นด้วย ,)','ops@company.co.th',s.alerts.summary_emails)}
+  </div></div>`,
+  security:()=>`<div class="card"><div class="grid2">
+    ${num('jwt_ttl_h','อายุ Session (ชั่วโมง)',s.security.jwt_ttl_h,1,720)}
+    ${num('share_max_days','ลิงก์แชร์หมดอายุสูงสุด (วัน)',s.security.share_max_days,1,365)}
+    ${num('media_url_ttl_m','Media URL หมดอายุ (นาที)',s.security.media_url_ttl_m,5,1440)}
+    ${num('device_token_rotate_d','หมุนโทเคนโต๊ะทุก (วัน, 0=ไม่หมุน)',s.security.device_token_rotate_d,0,365)}
+    ${num('pwd_min_length','รหัสผ่านขั้นต่ำ (ตัวอักษร)',s.security.pwd_min_length,6,32)}
+    ${chk('require_2fa','บังคับ 2FA สำหรับ admin',s.security.require_2fa)}
+    ${f('ip_allowlist','IP allowlist สำหรับ admin (คั่นด้วย ,)','',s.security.ip_allowlist,'ว่าง = อนุญาตทุก IP')}
+    ${chk('audit_login_failed','บันทึก login ไม่สำเร็จ',s.security.audit_login_failed)}
+  </div></div>`,
+  updates:()=>`<div class="card"><div class="grid2">
+    ${num('default_rollout','ค่าเริ่มต้นเมื่ออัปโหลด (%)',s.updates.default_rollout,0,100)}
+    ${num('trial_hours','ระยะทดลอง (ชั่วโมง)',s.updates.trial_hours,1,168)}
+    ${num('halt_after_failures','หยุดอัตโนมัติเมื่อล้มเหลว (เครื่อง)',s.updates.halt_after_failures,1,20)}
+    ${chk('require_signature','ต้องมี Ed25519 signature',s.updates.require_signature)}
+    ${f('public_key','Public key (hex)','',s.updates.public_key,'',true)}
+    ${sel('update_window','ช่วงเวลาที่อนุญาตให้อัปเดต',[['any','ตลอดเวลา (แต่สลับตอนว่าง)'],['off','เฉพาะนอกเวลาทำงาน'],['custom','กำหนดเอง']],s.updates.update_window)}
+    ${f('update_hours','ช่วงชั่วโมง (เมื่อเลือกกำหนดเอง)','22:00-06:00',s.updates.update_hours)}
+  </div></div>`,
+  integrations:()=>`<div class="card"><div class="grid2">
+    ${f('wms_webhook','WMS webhook (ส่งลิงก์คลิปกลับเมื่ออัปโหลดเสร็จ)','https://wms.company.local/api/packing/video',s.integrations.wms_webhook)}
+    ${f('wms_token','WMS token','',s.integrations.wms_token,'',true)}
+    ${f('erp_webhook','ERP webhook','',s.integrations.erp_webhook)}
+    ${f('order_lookup_api','API ค้นหาออเดอร์','https://wms.company.local/api/orders/{code}',s.integrations.order_lookup_api,'ใช้ {code} เป็นตัวแทน')}
+    ${chk('ldap_enabled','เปิด LDAP / Active Directory',s.integrations.ldap_enabled)}
+    ${f('ldap_server','LDAP server','ldap://ad.company.local:389',s.integrations.ldap_server)}
+    ${f('ldap_base_dn','Base DN','DC=company,DC=local',s.integrations.ldap_base_dn)}
+    ${f('api_tokens','Tokens ภายนอก (name:value, ขึ้นบรรทัดใหม่)','',s.integrations.api_tokens,'',true,'textarea')}
+  </div></div>`,
+  audit:()=>`<div class="card"><div class="grid2">
+    ${num('retention_days','เก็บ Audit log (วัน)',s.audit.retention_days,30,3650)}
+    ${num('default_hold_days','Legal hold เริ่มต้น (วัน, 0=ไม่กำหนด)',s.audit.default_hold_days,0,3650)}
+    ${chk('export_enabled','อนุญาตให้ export log',s.audit.export_enabled)}
+    ${f('export_bucket','ตำแหน่ง export (SMB/S3 path)','',s.audit.export_bucket)}
+  </div></div>`,
+  branding:()=>{
+    const curLogo=s.branding.logo_url||'';
+    const hasLogo=curLogo&&(curLogo.startsWith('data:')||curLogo.startsWith('http'));
+    return `<div class="card">
+    <div style="margin-bottom:14px">
+     <label class="ff"><span>โลโก้บริษัท <span class="hint">· ลากไฟล์มาวาง หรือคลิกเพื่อเลือก · PNG / JPG / SVG · สูงสุด 2 MB</span></span></label>
+     <div id="logoDrop" style="margin-top:6px;border:2px dashed var(--line);border-radius:12px;padding:20px;text-align:center;background:var(--bg2);cursor:pointer;transition:all .15s">
+      ${hasLogo?`<div style="display:flex;align-items:center;gap:16px;justify-content:center"><img id="logoPreview" src="${esc(curLogo)}" alt="logo" style="max-height:72px;max-width:220px;background:#fff;border-radius:6px;padding:6px;border:1px solid var(--line)"><div style="text-align:left"><div style="font-weight:600;color:var(--ink)">มีโลโก้แล้ว</div><div class="note">ลาก/คลิกเพื่อเปลี่ยน · <a href="#" id="logoClear" style="color:var(--err)">ลบโลโก้</a></div></div></div>`:`<div style="color:var(--muted)"><div style="font-size:32px;margin-bottom:6px">📁</div><div style="font-weight:600;color:var(--ink)">ลากไฟล์มาวางที่นี่</div><div class="note" style="margin-top:4px">หรือคลิกเพื่อเลือกไฟล์จากเครื่อง · PNG · JPG · SVG · สูงสุด 2 MB</div></div>`}
+     </div>
+     <input type="file" id="logoFile" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display:none">
+     <input type="hidden" data-k="logo_url" id="logoHidden" value="${esc(curLogo)}">
+    </div>
+    <div class="grid2">
+     ${f('company_name','ชื่อบริษัท (แสดงบนลิงก์แชร์)','บริษัทของคุณ จำกัด',s.branding.company_name)}
+     ${chk('watermark','ใส่ watermark โลโก้บนคลิปที่แชร์',s.branding.watermark)}
+     ${sel('language','ภาษาเริ่มต้นหน้าแอดมิน',[['th','ภาษาไทย'],['en','English']],s.branding.language)}
+     ${sel('timezone','Timezone',[['Asia/Bangkok','Asia/Bangkok (UTC+7)'],['UTC','UTC']],s.branding.timezone)}
+     ${f('support_email','อีเมลติดต่อ','support@company.co.th',s.branding.support_email)}
+    </div>
+   </div>`},
+  email_otp:()=>{let cfg={};try{cfg=JSON.parse(localStorage.getItem('vp_email_cfg')||'{}')}catch(e){}
+   const ready=cfg.enabled&&cfg.service_id&&cfg.template_id&&cfg.public_key;
+   return `<div class="card">
+    <div class="${ready?'emailSent':'warnBox'}" style="font-size:13px;padding:12px 14px;margin-bottom:14px">
+     ${ready?`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;flex:0 0 18px"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg><div><b>EmailJS ถูกตั้งค่าแล้ว · พร้อมส่งอีเมลจริง</b>Service: <code>${esc(cfg.service_id)}</code> · กดปุ่ม "ทดสอบส่ง" ด้านล่างเพื่อตรวจสอบ</div>`:`<b style="color:var(--warn)">⚠ ยังไม่ได้ตั้งค่าใช้งาน · ระบบจะแสดง OTP บนหน้าจอ (เดโม)</b> · กรอกค่าด้านล่างให้ครบ + เปิด toggle + กดบันทึก`}
+    </div>
+    <div class="grid2">
+     ${chk('enabled','เปิดการส่งอีเมลจริงผ่าน EmailJS',cfg.enabled,'ปิดอยู่ = แสดง OTP บนหน้าจอ (เดโม)')}
+     ${f('service_id','EmailJS Service ID','service_xxxxxxx',cfg.service_id)}
+     ${f('template_id','EmailJS Template ID','template_xxxxxxx',cfg.template_id)}
+     ${f('public_key','EmailJS Public Key','xxxxxxxxxxxxxxxx',cfg.public_key,'',true)}
+     ${f('test_email','อีเมลสำหรับทดสอบ (ส่งมาที่นี่)','your@email.com',cfg.test_email||(me&&me.email)||'')}
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+     <button class="btn" type="button" id="emTest" style="background:var(--acc-soft);color:var(--acc);border-color:var(--acc);font-weight:600">📧 ทดสอบส่งอีเมล</button>
+     <span class="note" id="emTestMsg" style="align-self:center"></span>
+    </div>
+    <div class="infoBox" style="margin-top:14px">
+     <b>วิธีตั้งค่า EmailJS (ฟรี 200 emails/เดือน)</b>
+     <ol style="margin:6px 0 0;padding-left:20px">
+      <li>สมัครบัญชีที่ <a href="https://www.emailjs.com" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600">emailjs.com</a></li>
+      <li><b>Email Services</b> → Add New Service → เลือก Gmail / Outlook / SMTP ของตัวเอง → Connect Account → copy <b>Service ID</b></li>
+      <li><b>Email Templates</b> → Create New Template · ใส่ตัวแปรใน <b>To Email</b>: <code>{{to_email}}</code> · ใน <b>Subject</b>: <code>{{subject}}</code> · ใน <b>Content</b> ใส่ข้อความ เช่น "สวัสดี {{to_name}} · รหัสยืนยันของคุณคือ {{otp_code}}" (แก้ไขได้ตามต้องการ แต่ต้องมีตัวแปร <code>{{otp_code}}</code>) · copy <b>Template ID</b></li>
+      <li><b>Account</b> → General → copy <b>Public Key</b></li>
+      <li>กรอก Service ID, Template ID, Public Key ด้านบน → เปิด toggle "เปิดการส่งอีเมลจริง" → กดบันทึก</li>
+      <li>กด <b>"ทดสอบส่งอีเมล"</b> เพื่อยืนยันว่าตั้งค่าถูกต้อง → เช็คกล่องอีเมล</li>
+     </ol>
+    </div>
+    <div class="warnBox" style="margin-top:10px">
+     <b>หมายเหตุ:</b> ตั้งค่านี้เก็บใน <b>localStorage ของเบราว์เซอร์คุณเท่านั้น</b> · ผู้ใช้คนอื่นเปิดจาก browser อื่นต้องตั้งเอง · <b>สำหรับ production</b> ให้ย้ายไปทำที่ Backend (SMTP, Resend, SendGrid, AWS SES) เพื่อความปลอดภัยและเพื่อให้ user ทุกคนใช้ได้โดยไม่ต้องตั้งเอง
+    </div>
+   </div>`},
+ };
+ function f(k,l,ph,v,hint,sensitive,type){return `<label class="ff"><span>${esc(l)}${hint?` <span class="hint">· ${esc(hint)}</span>`:''}</span>${type==='textarea'?`<textarea data-k="${k}" rows="3" placeholder="${esc(ph)}">${esc(v||'')}</textarea>`:`<input data-k="${k}" type="${sensitive?'password':'text'}" placeholder="${esc(ph)}" value="${esc(v||'')}">`}</label>`}
+ function num(k,l,v,mi,ma,hint){return `<label class="ff"><span>${esc(l)}${hint?` <span class="hint">· ${esc(hint)}</span>`:''}</span><input data-k="${k}" type="number" min="${mi??''}" max="${ma??''}" value="${v??''}"></label>`}
+ function sel(k,l,opts,v){return `<label class="ff"><span>${esc(l)}</span><select data-k="${k}">${opts.map(([x,t])=>`<option value="${esc(x)}" ${x===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
+ function chk(k,l,v,hint){return `<label class="row"><input data-k="${k}" type="checkbox" ${v?'checked':''}><span>${esc(l)}${hint?` <span class="hint" style="color:var(--muted2);font-size:11.5px">· ${esc(hint)}</span>`:''}</span></label>`}
+
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${t('settings.title')}</h1><div class="sub">${t('settings.sub')}</div></div></div>${navHTML()}<div id="sbody">${renderSec()}</div>`;
+ const wireLogo=()=>{
+  const drop=$('#logoDrop'),file=$('#logoFile'),hidden=$('#logoHidden');
+  if(!drop||!file||!hidden)return;
+  const setLogo=(dataUrl)=>{hidden.value=dataUrl;drop.innerHTML=`<div style="display:flex;align-items:center;gap:16px;justify-content:center"><img src="${dataUrl}" alt="logo" style="max-height:72px;max-width:220px;background:#fff;border-radius:6px;padding:6px;border:1px solid var(--line)"><div style="text-align:left"><div style="font-weight:600;color:var(--ink)">อัปโหลดสำเร็จ</div><div class="note">ลาก/คลิกเพื่อเปลี่ยน · <a href="#" id="logoClear" style="color:var(--err)">ลบโลโก้</a></div></div></div>`;wireClear()};
+  const wireClear=()=>{const c=$('#logoClear');if(c)c.onclick=(e)=>{e.preventDefault();hidden.value='';drop.innerHTML=`<div style="color:var(--muted)"><div style="font-size:32px;margin-bottom:6px">📁</div><div style="font-weight:600;color:var(--ink)">ลากไฟล์มาวางที่นี่</div><div class="note" style="margin-top:4px">หรือคลิกเพื่อเลือกไฟล์จากเครื่อง · PNG · JPG · SVG · สูงสุด 2 MB</div></div>`}};
+  const handleFile=(f)=>{if(!f)return;if(f.size>2*1024*1024){toast('ไฟล์ใหญ่เกิน 2 MB');return}if(!/^image\//.test(f.type)){toast('กรุณาเลือกไฟล์รูปภาพ');return}const r=new FileReader();r.onload=()=>setLogo(r.result);r.readAsDataURL(f)};
+  drop.onclick=()=>file.click();
+  file.onchange=e=>handleFile(e.target.files[0]);
+  drop.ondragover=e=>{e.preventDefault();drop.style.borderColor='var(--acc)';drop.style.background='var(--acc-soft)'};
+  drop.ondragleave=()=>{drop.style.borderColor='var(--line)';drop.style.background='var(--bg2)'};
+  drop.ondrop=e=>{e.preventDefault();drop.style.borderColor='var(--line)';drop.style.background='var(--bg2)';handleFile(e.dataTransfer.files[0])};
+  wireClear();
+ };
+ const wire=()=>{
+  wireLogo();
+  $('#save').onclick=guard(async()=>{
+   if(cur==='email_otp'){localStorage.setItem('vp_email_cfg',JSON.stringify(read()));toast('บันทึกการตั้งค่าอีเมล (localStorage) แล้ว');go('settings');return}
+   const u={};u[cur]=read();await api('/settings',{method:'PATCH',json:u});toast('บันทึก '+SECTIONS.find(x=>x.k===cur).t+' แล้ว')
+  });
+  if(cur==='email_otp'&&$('#emTest')){$('#emTest').onclick=async()=>{const btn=$('#emTest');const msg=$('#emTestMsg');btn.disabled=true;msg.textContent='กำลังส่ง…';msg.style.color='var(--muted)';
+   // save current form first so trySend uses latest values
+   localStorage.setItem('vp_email_cfg',JSON.stringify(read()));
+   const to=read().test_email||(me&&me.email)||'';
+   if(!to){msg.textContent='⚠ กรุณากรอกอีเมลทดสอบก่อน';msg.style.color='var(--err)';btn.disabled=false;return}
+   const otp=String(Math.floor(100000+Math.random()*900000));
+   const ok=await _trySendRealEmail(to,me&&me.full_name||'ผู้ดูแลระบบ',otp,'ทดสอบส่งอีเมล · Video Packing',`นี่คืออีเมลทดสอบจาก Video Packing\n\nรหัสตัวอย่าง: ${otp}\n\nถ้าคุณได้รับอีเมลนี้ แสดงว่า EmailJS ถูกตั้งค่าถูกต้องแล้ว · ระบบพร้อมส่ง OTP จริงไปยังผู้ใช้`);
+   if(ok){msg.textContent='✓ ส่งสำเร็จ · เช็คกล่อง '+to;msg.style.color='var(--ok)'}else{msg.textContent='✗ ส่งไม่สำเร็จ · ตรวจสอบ Service ID / Template ID / Public Key / template variables ({{to_email}}, {{otp_code}}, {{message}}) อีกครั้ง (เปิด F12 Console ดู error)';msg.style.color='var(--err)'}
+   btn.disabled=false}}
+  $('#reset').onclick=()=>modal(`<h2>คืนค่าเริ่มต้นหมวดนี้?</h2><div class="note">เฉพาะหมวด <b>${esc(SECTIONS.find(x=>x.k===cur).t)}</b> · ค่าปัจจุบันถูกเขียนทับ</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">คืนค่า</button></div>`,()=>$('#ok').onclick=guard(async()=>{
+   if(cur==='email_otp'){localStorage.removeItem('vp_email_cfg');$('#modal').hidden=true;toast('คืนค่าแล้ว');go('settings');return}
+   await api('/settings/reset?section='+cur,{method:'POST'});$('#modal').hidden=true;toast('คืนค่าแล้ว');go('settings')
+  }))
+ };
+ wire();
+ document.querySelectorAll('.settingsNav button').forEach(b=>b.onclick=()=>{cur=b.dataset.s;$('#sbody').innerHTML=renderSec();document.querySelectorAll('.settingsNav button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.s===cur));wire()});
+};
+
+/* ---- i18n: lightweight translation layer (sidebar + dashboard only for now) ---- */
+const TR={
+ th:{
+  brand:'Video Packing',logout:'ออกจากระบบ',
+  nav:{dash:'ภาพรวมวันนี้',search:'ค้นหา / ดูวิดีโอ',stations:'โต๊ะแพ็ก',users:'ผู้ใช้',storage:'การเก็บไฟล์',updates:'อัปเดตเวอร์ชัน',settings:'ตั้งค่า',audit:'Audit Log',profile:'โปรไฟล์ของฉัน',docs:'คู่มือการใช้งาน',license:'License',record:'บันทึกวิดีโอ'},
+  grp:{'ภาพรวม':'ภาพรวม','ปฏิบัติการ':'ปฏิบัติการ','ระบบ':'ระบบ','ช่วยเหลือ':'ช่วยเหลือ','งานประจำวัน':'งานประจำวัน','สถานะระบบ':'สถานะระบบ','บัญชี':'บัญชี'},
+  role:{admin:'ผู้ดูแลระบบ',manager:'หัวหน้า / CS',packer:'พนักงานแพ็ก'},
+  btn:{save:'บันทึก',cancel:'ยกเลิก',close:'ปิด',edit:'แก้ไข',delete:'ลบ',add:'เพิ่ม',search:'ค้นหา',download:'ดาวน์โหลด',share:'แชร์ลิงก์',confirm:'ยืนยัน',reset:'คืนค่าเริ่มต้น',apply:'ใช้งาน',test:'ทดสอบ',activate:'ติดตั้ง',deactivate:'ยกเลิก',copy:'คัดลอก',back:'กลับ',signin:'เข้าสู่ระบบ',signup:'สมัครสมาชิกใหม่',forgot:'ลืมรหัสผ่าน?',loading:'กำลังโหลด…',done:'เสร็จแล้ว',ok:'ตกลง',yes:'ใช่',no:'ไม่'},
+  status:{online:'ออนไลน์',offline:'ออฟไลน์',active:'ใช้งาน',inactive:'ปิด',ready:'พร้อม',recording:'กำลังบันทึก',normal:'ปกติ',lost:'หลุด',licensed:'มี License',unlicensed:'ไม่มี License',ok:'ปกติ',warning:'เตือน',error:'ข้อผิดพลาด',all:'ทั้งหมด',showing:'แสดง',readyToWatch:'พร้อมดู',archive:'Archive',hold:'HOLD'},
+  dash:{title:'ภาพรวม',sub:'สถานะระบบเรียลไทม์ · อัปเดตทุก 10 วินาที',orders:'คำสั่งซื้อ',today:'วันนี้',month:'เดือนนี้',total:'สะสม',cameras:'กล้อง',clients:'เครื่อง Client',online:'ออนไลน์',offline:'ออฟไลน์',updates:'อัปเดตเวอร์ชันล่าสุด',success:'สำเร็จ',failed:'ล้มเหลว',pending:'ระหว่างปล่อย',avgDur:'เวลาแพ็กเฉลี่ย',unit:'นาที:วินาที',uploadBacklog:'ไฟล์ค้างอัปโหลด',needCare:'ต้องดูแล',allGood:'ทุกอย่างปกติ ไม่มีเรื่องที่ต้องดูแล',camLost:'กล้องหลุด',offLabel:'ออฟไลน์',neverSeen:'ยังไม่เคยเชื่อมต่อ',lastSeen:'สัญญาณล่าสุด',hello:'สวัสดี',dayShort:['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'],monShort:['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'],quickTitle:'ขอวิดีโอให้ลูกค้า',quickSub:'ใส่เลขออเดอร์เพื่อค้นหาคลิปวิดีโอการแพ็ก จากนั้นสร้างลิงก์แชร์ให้ลูกค้าได้ทันที',quickPh:'เช่น SO-2001',qSearch:'ค้นหา',stationStatus:'สถานะโต๊ะแพ็ก',needsCheck:'ต้องตรวจ',needsNotifyTitle:'โต๊ะที่ต้องแจ้งผู้ดูแลระบบ',notifyIT:'⚠️ แจ้งทีม IT หรือผู้ดูแลระบบให้ตรวจสอบโต๊ะข้างต้น',allOk:'✓ ทุกโต๊ะทำงานปกติ'},
+  search:{title:'ค้นหา / ดูวิดีโอ',ph:'Order Code (บางส่วนก็ได้)',from:'ตั้งแต่',to:'ถึง',allStations:'ทุกโต๊ะ',allUsers:'ทุกคน',found:'พบ',clips:'คลิป',empty:'ไม่พบคลิปที่ตรงกับเงื่อนไข',latest:'ล่าสุด',col:{order:'Order',part:'ส่วน',start:'เริ่ม',dur:'ความยาว',station:'โต๊ะ',user:'พนักงาน',status:'สถานะ'}},
+  watch:{back:'← กลับ',part:'ส่วน',speed:'ความเร็ว',showVtt:'แสดงข้อมูลซ้อน (VTT)',notice:'คลิปที่ผ่านขั้นตอนฝังข้อมูลแล้วมีเลขออเดอร์และเวลาอยู่บนภาพอยู่แล้ว · คีย์ลัด: Space เล่น/หยุด, ←/→ ข้าม 5 วินาที',details:'รายละเอียด',order:'Order',station:'โต๊ะ',user:'พนักงาน',startAt:'เริ่ม',duration:'ความยาว',stopReason:'เหตุผลที่หยุด',tier:'ที่เก็บ',status:'สถานะ',normal:'ปกติ',legalHold:'LEGAL HOLD',setHold:'ตั้ง Legal hold',unsetHold:'ปลด Legal hold',deleteBtn:'ลบ',deleteConfirm:'ลบคลิปนี้?',deleteNote:'ไฟล์จะถูกลบถาวร ข้อมูลการบันทึกยังเก็บใน Audit Log',deleteYes:'ลบถาวร',shareTitle:'สร้างลิงก์แชร์ให้ลูกค้า / ขนส่ง',shareExpire:'หมดอายุใน',shareHideNames:'ซ่อนชื่อพนักงานในข้อมูลซ้อน (แนะนำ ตาม PDPA)',shareBtn:'สร้างลิงก์',copied:'คัดลอกแล้ว',copyManual:'คัดลอกเองจากช่องด้านบน',holdSet:'ตั้ง Legal hold แล้ว — จะไม่ถูกลบอัตโนมัติ',holdUnset:'ปลด Legal hold แล้ว',deletedToast:'ลบแล้ว',day:'วัน'},
+  stations:{title:'โต๊ะแพ็ก',ph:'ค้นหาตามรหัส ชื่อ หรือออเดอร์ที่กำลังอัด…',col:{code:'รหัส',name:'ชื่อ',status:'สถานะ',recording:'กำลังบันทึก',camera:'กล้อง',disk:'ดิสก์ว่าง',queue:'คิวส่ง',version:'เวอร์ชัน'},addBtn:'เพิ่มโต๊ะ',rotateBtn:'หมุนโทเคน',empty:'ไม่พบโต๊ะที่ตรงกับคำค้นหา',addTitle:'เพิ่มโต๊ะแพ็ก',codeLabel:'รหัสโต๊ะ',nameLabel:'ชื่อโต๊ะ',createBtn:'สร้างและออกโทเคน',tokenTitle:'โทเคนของ',tokenNote:'คัดลอกเก็บไว้ ระบบจะไม่แสดงโทเคนนี้อีกเลย',rotateTitle:'หมุนโทเคนของโต๊ะนี้?',rotateNote:'โทเคนเก่าจะใช้ไม่ได้ทันที ต้องแก้ client.json ของโต๊ะนั้นด้วยโทเคนใหม่',tokenFooter:'โทเคนใช้ใส่ใน client.json ของเครื่องลูก — แสดงครั้งเดียวตอนสร้าง',contactAdmin:'ต้องการเพิ่ม/แก้ไขโต๊ะ ติดต่อผู้ดูแลระบบ'},
+  users:{title:'ผู้ใช้',ph:'ค้นหาชื่อ ชื่อผู้ใช้ อีเมล รหัสบัตร หรือสิทธิ์…',col:{username:'ชื่อผู้ใช้',fullname:'ชื่อ-นามสกุล',email:'อีเมล',role:'สิทธิ์',badge:'รหัสบัตร',status:'สถานะ'},addBtn:'เพิ่มผู้ใช้',editTitle:'แก้ไขผู้ใช้',empty:'ไม่พบผู้ใช้ที่ตรงกับคำค้นหา',footer:'คลิกที่แถวเพื่อแก้ไข · default role ของผู้สมัครใหม่คือ manager',footerMgr:'ต้องการแก้ไขติดต่อ admin',emailHint:'· ใช้ login',roleLabel:'สิทธิ์',badgeLabel:'รหัสบาร์โค้ดบนบัตร',badgeHint:'· สำหรับ packer',pwdLabel:'รหัสผ่านใหม่',pwdHint:'· เว้นว่างถ้าไม่เปลี่ยน',enableLabel:'เปิดใช้งาน',enableHint:'· ปิดเพื่อระงับชั่วคราว',deleteBtn:'ลบผู้ใช้',selfNote:'(ลบบัญชีตัวเองไม่ได้)',deleteTitle:'ลบผู้ใช้',deleteNote:'บัญชีจะถูกลบถาวร · ประวัติที่ทำไว้ยังอยู่ใน Audit log',deleteYes:'ลบถาวร',addTitle:'เพิ่มผู้ใช้',usernameLabel:'ชื่อผู้ใช้ (ภาษาอังกฤษ)',createBtn:'สร้าง',createdToast:'สร้างผู้ใช้แล้ว',savedToast:'บันทึกแล้ว',deletedToast:'ลบแล้ว'},
+  license:{title:'License',sub:'จัดการสิทธิ์การใช้งานระบบและจำนวนโต๊ะที่อนุญาต',trial:'โหมดทดลองใช้ (Trial)',installed:'License ติดตั้งแล้ว',customer:'ลูกค้า',maxStations:'จำนวนโต๊ะสูงสุด',usage:'กำลังใช้',features:'คุณสมบัติ',validUntil:'หมดอายุ',activatedAt:'ติดตั้งเมื่อ',keyPreview:'License Key',expired:'หมดอายุแล้ว',daysLeft:'วัน',install:'ติดตั้ง License Key ใหม่',installPh:'วาง License Key ที่ได้รับจากผู้จำหน่าย (ขึ้นต้นด้วย VPL-…)',installBtn:'ติดตั้ง License',deactBtn:'ยกเลิก License',deactConfirm:'ยกเลิก License จะทำให้ระบบกลับสู่โหมดทดลอง · ต้องการดำเนินการต่อ?',stationList:'สถานะโต๊ะและการใช้ License',unlicensed:'ไม่ได้รับ License',trialNote:'ยังไม่ได้ติดตั้ง License · ระบบจำกัดที่ {n} โต๊ะ · ติดต่อผู้จำหน่ายเพื่อซื้อ License',howTitle:'วิธีขอ License Key',howSteps:'1. ติดต่อผู้จำหน่าย (ABSS Co., Ltd.) ระบุจำนวนสถานีที่ต้องการ\n2. ผู้จำหน่ายใช้ License Generator สร้าง key → ส่งให้ลูกค้า\n3. ลูกค้านำ key มาวางที่ช่องด้านบน → กดติดตั้ง',genLink:'สำหรับทดสอบ: เปิด License Generator สร้าง demo key',activatedToast:'ติดตั้ง License สำเร็จ',deactivatedToast:'ยกเลิก License แล้ว'},
+  profile:{title:'โปรไฟล์ของฉัน',sub:'จัดการข้อมูลและรหัสผ่านของคุณ',changePwd:'เปลี่ยนรหัสผ่าน',oldPwd:'รหัสผ่านเดิม',newPwd:'รหัสผ่านใหม่',newPwdHint:'· อย่างน้อย 10 ตัวอักษร',confirmPwd:'ยืนยันรหัสผ่านใหม่',activity:'กิจกรรมล่าสุดของฉัน',usernameField:'ชื่อผู้ใช้',fullnameField:'ชื่อ-นามสกุล',roleField:'สิทธิ์',badgeField:'รหัสบัตร',badgeNote:'— (ใช้เฉพาะพนักงานแพ็กที่โต๊ะ)',statusField:'สถานะ',activityNote:'แสดงกิจกรรม 30 วันล่าสุด · Admin ดูได้ทั้งหมดใน Audit log',pwdFillAll:'กรอกข้อมูลให้ครบ',pwdMismatch:'รหัสผ่านใหม่ไม่ตรงกัน',pwdShort:'รหัสผ่านใหม่ต้องอย่างน้อย 10 ตัวอักษร',pwdChanged:'เปลี่ยนรหัสผ่านแล้ว (เดโม — ไม่บันทึกจริง)',col:{time:'เวลา',action:'การกระทำ',order:'ออเดอร์',detail:'รายละเอียด'},acts:{share:'สร้างลิงก์แชร์',search:'ค้นหา',watch:'ดูคลิป',download:'ดาวน์โหลด'}},
+  settings:{title:'ตั้งค่าระบบ',sub:'ค่าทั้งหมดบันทึกใน server · ใช้งานกับทุกโต๊ะ ยกเว้นค่าเฉพาะโต๊ะที่ตั้งไว้แยก',resetBtn:'คืนค่าเริ่มต้น',saveBtn:'บันทึก',resetConfirm:'คืนค่าเริ่มต้นหมวดนี้?',resetNote:'เฉพาะหมวด {s} · ค่าปัจจุบันถูกเขียนทับ',sections:{camera:'กล้อง & การบันทึก',osd:'ข้อมูลซ้อนบนภาพ (OSD)',barcode:'บาร์โค้ด / เครื่องสแกน',storage:'พื้นที่จัดเก็บ & NAS',upload:'การอัปโหลด & เครือข่าย',alerts:'การแจ้งเตือน',security:'ความปลอดภัย',updates:'การอัปเดตเครื่องลูก',integrations:'เชื่อมต่อระบบภายนอก',audit:'Audit & Legal',branding:'แบรนด์ & ภาษา',email_otp:'อีเมล OTP (EmailJS)'}},
+  audit:{title:'Audit Log',col:{time:'เวลา',action:'การกระทำ',detail:'รายละเอียด'},actions:{login:'เข้าสู่ระบบ',login_failed:'เข้าสู่ระบบไม่สำเร็จ',share_create:'สร้างลิงก์แชร์',share_view:'เปิดลิงก์แชร์',recording_delete:'ลบคลิป',retention_delete:'ลบอัตโนมัติ',retention_archive:'ย้ายไป Archive',retention_policy_change:'แก้นโยบายเก็บไฟล์',station_create:'เพิ่มโต๊ะ',station_rotate_token:'หมุนโทเคน',release_upload:'อัปโหลดเวอร์ชัน',release_update:'ปรับการปล่อยเวอร์ชัน',release_auto_halt:'หยุดปล่อยเวอร์ชันอัตโนมัติ',client_update_ok:'โต๊ะอัปเดตสำเร็จ',client_update_failed:'โต๊ะอัปเดตไม่สำเร็จ',user_create:'เพิ่มผู้ใช้',user_update:'แก้ไขผู้ใช้',user_delete:'ลบผู้ใช้',user_register:'สมัครสมาชิกใหม่',password_reset:'รีเซ็ตรหัสผ่าน',otp_sent:'ส่ง OTP',forgot_password_otp_sent:'ส่ง OTP ลืมรหัสผ่าน',register_otp_sent:'ส่ง OTP สมัครสมาชิก',license_activate:'ติดตั้ง License',license_deactivate:'ยกเลิก License',settings_change:'แก้ไขการตั้งค่า',settings_reset:'คืนค่าการตั้งค่า',legal_hold:'Legal hold'}},
+  docs:{title:'คู่มือการใช้งาน',sub:'อธิบายการทำงาน · ทดลองหน้าโต๊ะแพ็ก · FAQ',tabs:{overview:'ภาพรวมระบบ',client:'ทดลองหน้าโต๊ะแพ็ก',howto:'ขั้นตอนการใช้งาน',faq:'คำถามที่พบบ่อย'},hdr:{what:'ระบบ Video Packing Record คืออะไร',parts:'ส่วนประกอบของระบบ',how:'การทำงานโดยสังเขป',hw:'Hardware ที่แนะนำ',forPacker:'สำหรับพนักงานแพ็ก (ที่โต๊ะ)',forMgr:'สำหรับหัวหน้า / CS',forAdmin:'สำหรับ Admin',bc:'บาร์โค้ดทดสอบ',bcSub:'คลิกเพื่อจำลองการสแกน · ทำงานเหมือนเครื่องสแกน USB',sim:'จำลองเหตุการณ์',sequence:'ลองตามลำดับ'}},
+  updates:{title:'อัปเดตเวอร์ชันเครื่องลูก',sub:'ประวัติ release ของ Station Client · {n} เวอร์ชัน · ล่าสุด v{v}',changelog:'การเปลี่ยนแปลงในเวอร์ชันนี้',latest:'ล่าสุด',rollout:'ทยอยปล่อยให้',pauseBtn:'หยุดปล่อย',resumeBtn:'เปิดใช้งาน',empty:'ยังไม่มีเวอร์ชันที่อัปโหลด',failures:'โต๊ะล้มเหลว',signed:'ลงลายเซ็น',onlyAdmin:'สิทธิ์ admin เท่านั้นถึงจะปรับได้',noDetail:'(ไม่มีรายละเอียด)'},
+  storage:{title:'การเก็บไฟล์',hotLabel:'คลิปใน Hot',archiveLabel:'คลิปใน Archive',free:'ว่าง',enable:'เปิดใช้งานการย้ายและลบอัตโนมัติ',hotDays:'เก็บใน Hot',archiveDays:'เก็บรวมทั้งหมด (แล้วลบ)',days:'วัน',dryRun:'ทดลองรัน (ไม่ลบจริง)',saveBtn:'บันทึก',runNow:'รันตอนนี้',runNowTitle:'รันตอนนี้?',runNowNote:'การลบไฟล์ย้อนกลับไม่ได้ ควรกด "ทดลองรัน" ดูผลก่อน',runYes:'รันจริง',legalFooter:'คลิปที่ติด Legal hold ไม่ถูกลบ · ไฟล์ถูกตรวจ checksum ใน Archive ก่อนลบต้นฉบับ',archiveStatus:'Archive',hotStatus:'Hot',delLabel:'ลบ',result:'ผลการรัน',dryResult:'ทดลองรัน',archived:'ย้ายไป Archive',deleted:'ลบ',holdCount:'ติด Hold',skipped:'ข้าม',savedToast:'บันทึกแล้ว',errHot:'Hot ต้องอย่างน้อย 1 วัน',errMin:'ต้องเก็บรวมอย่างน้อย {n} วัน',errMax:'Hot ต้องไม่เกินจำนวนวันรวม'},
+  auth:{brandSub:'Admin สำหรับผู้ดูแลระบบและหัวหน้าทีม',signinTitle:'เข้าสู่ระบบ',signinSub:'ใส่อีเมล+รหัสผ่านของคุณ · หรือกดปุ่มเขียวด้านล่างเพื่อใช้ Admin เดโม ทันที',emailPh:'อีเมล',pwdPh:'รหัสผ่าน',signinBtn:'เข้าสู่ระบบ',demoBtn:'เข้าใช้งานด้วย Admin เดโม (คลิกเดียว)',hintOrSelf:'หรือกรอกเองด้วย admin เริ่มต้น',hintEmail:'อีเมล',hintPwd:'รหัสผ่าน',hintOther:'ผู้ใช้อื่น: กด สมัครสมาชิกใหม่ ด้านล่าง · ลืมรหัสผ่าน: กด "ลืมรหัสผ่าน?"',emailReady:'✓ EmailJS พร้อม · OTP ส่งจริงไปอีเมล',emailDemo:'⚠ Demo mode · OTP ไม่ส่งจริง (ตั้ง EmailJS ใน Settings หลัง login)',forgotLink:'ลืมรหัสผ่าน?',noAccount:'ยังไม่มีบัญชี?',signupLink:'สมัครสมาชิกใหม่',regTitle:'สมัครสมาชิกใหม่',regSub:'สร้างบัญชีใหม่ · สิทธิ์เริ่มต้น "หัวหน้า / CS" · admin เปลี่ยนสิทธิ์ได้ภายหลัง',regEmailPh:'อีเมล (ใช้ login และรับ OTP ยืนยัน)',regNamePh:'ชื่อ-นามสกุล',regPwdPh:'รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)',regBtn:'สมัครสมาชิก · ส่ง OTP ไปอีเมล →',hasAccount:'มีบัญชีอยู่แล้ว?',loginLink:'เข้าสู่ระบบ',forgotTitle:'ลืมรหัสผ่าน?',forgotSub:'ใส่อีเมลที่ลงทะเบียน · ระบบจะส่งรหัสยืนยัน 6 หลักให้ตั้งรหัสผ่านใหม่',forgotBtn:'ส่งรหัสยืนยันไปที่อีเมล →',remembered:'จำรหัสผ่านได้แล้ว?',otpRegTitle:'ยืนยันการสมัครสมาชิก',otpForgotTitle:'ตั้งรหัสผ่านใหม่',otpSentTo:'ส่งรหัส 6 หลักไปที่',otpExpires:'หมดอายุใน',otpExpired:'รหัสหมดอายุแล้ว · กรุณาส่งรหัสใหม่',otpVerifyReg:'ยืนยันและสร้างบัญชี',otpVerifyReset:'ยืนยันและตั้งรหัสผ่านใหม่',otpResend:'↻ ส่งรหัสใหม่',otpBack:'← กลับ',otpBackToLogin:'← กลับไปหน้า login',otpResendToast:'ส่งรหัสใหม่แล้ว',demoBanner:'⚠ โหมดเดโม · ยังไม่ส่งอีเมลจริง',demoBannerNote:'ระบบนี้เป็น Client-only demo · OTP จะแสดงบนหน้าจอนี้แทนการส่งไปอีเมล',demoBannerHow:'วิธีเปิดส่งจริง: Login เป็น admin → เมนู "ตั้งค่า" → "อีเมล OTP (EmailJS)" → ทำตามขั้นตอน',realReady:'พร้อมส่งอีเมลจริง',realReadyNote:'ระบบ EmailJS ถูกตั้งค่าแล้ว · OTP จะส่งไปที่กล่องจดหมายของคุณ',mailSent:'ส่งรหัสยืนยันแล้ว',mailSentNote:'ส่งไปที่กล่องจดหมายของ',mailSentHint:'ถ้าไม่เจอในกล่องขาเข้า ลองดูในโฟลเดอร์ Spam / Junk · รหัสหมดอายุใน 5 นาที',mailDemo:'จำลองกล่องอีเมล · เดโม (ยังไม่ได้ตั้งค่า EmailJS ใน Settings)',welcome:'ยินดีต้อนรับสู่ Video Packing · สิทธิ์เริ่มต้น "หัวหน้า / CS"',resetOk:'ตั้งรหัสผ่านใหม่สำเร็จ · เข้าสู่ระบบอัตโนมัติแล้ว',errEmail:'กรุณาใส่อีเมล',errPwd:'กรุณาใส่รหัสผ่าน',errLogin:'เข้าสู่ระบบไม่สำเร็จ',errPwdShort:'รหัสผ่านใหม่ต้องอย่างน้อย 8 ตัวอักษร',errPwdMismatch:'รหัสผ่านใหม่ไม่ตรงกัน'},
+ },
+ en:{
+  brand:'Video Packing',logout:'Sign out',
+  nav:{dash:'Dashboard',search:'Search / Watch',stations:'Stations',users:'Users',storage:'Storage',updates:'Updates',settings:'Settings',audit:'Audit log',profile:'My profile',docs:'User manual',license:'License',record:'Record video'},
+  grp:{'ภาพรวม':'Overview','ปฏิบัติการ':'Operations','ระบบ':'System','ช่วยเหลือ':'Help','งานประจำวัน':'Daily work','สถานะระบบ':'System status','บัญชี':'Account'},
+  role:{admin:'Administrator',manager:'Supervisor / CS',packer:'Packer'},
+  btn:{save:'Save',cancel:'Cancel',close:'Close',edit:'Edit',delete:'Delete',add:'Add',search:'Search',download:'Download',share:'Share link',confirm:'Confirm',reset:'Reset',apply:'Apply',test:'Test',activate:'Activate',deactivate:'Deactivate',copy:'Copy',back:'Back',signin:'Sign in',signup:'Create account',forgot:'Forgot password?',loading:'Loading…',done:'Done',ok:'OK',yes:'Yes',no:'No'},
+  status:{online:'Online',offline:'Offline',active:'Active',inactive:'Disabled',ready:'Ready',recording:'Recording',normal:'Normal',lost:'Lost',licensed:'Licensed',unlicensed:'Unlicensed',ok:'OK',warning:'Warning',error:'Error',all:'Total',showing:'Showing',readyToWatch:'Ready',archive:'Archive',hold:'HOLD'},
+  dash:{title:'Overview',sub:'Real-time system status · refreshed every 10 s',orders:'Orders',today:'Today',month:'This month',total:'All-time',cameras:'Cameras',clients:'Client machines',online:'Online',offline:'Offline',updates:'Latest release',success:'Successful',failed:'Failed',pending:'Rolling out',avgDur:'Avg pack time',unit:'mm:ss',uploadBacklog:'Upload backlog',needCare:'Needs attention',allGood:'All systems nominal · nothing to handle',camLost:'Camera lost',offLabel:'Offline',neverSeen:'Never connected',lastSeen:'Last heartbeat',hello:'Hello',dayShort:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],monShort:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],quickTitle:'Find video for a customer',quickSub:'Enter an order code to look up pack video · share a link with the customer in seconds',quickPh:'e.g. SO-2001',qSearch:'Search',stationStatus:'Station status',needsCheck:'Needs check',needsNotifyTitle:'Stations to notify admin',notifyIT:'⚠️ Notify IT or the system admin to check the above stations',allOk:'✓ All stations operating normally'},
+  search:{title:'Search / Watch',ph:'Order Code (partial match OK)',from:'From',to:'To',allStations:'All stations',allUsers:'All users',found:'Found',clips:'clips',empty:'No clips match the filter',latest:'latest',col:{order:'Order',part:'Part',start:'Start',dur:'Duration',station:'Station',user:'User',status:'Status'}},
+  watch:{back:'← Back',part:'part',speed:'Speed',showVtt:'Show overlay data (VTT)',notice:'Clips that went through overlay baking already have the order number and time printed on the image · Shortcuts: Space play/pause, ←/→ skip 5s',details:'Details',order:'Order',station:'Station',user:'User',startAt:'Start',duration:'Duration',stopReason:'Stop reason',tier:'Tier',status:'Status',normal:'Normal',legalHold:'LEGAL HOLD',setHold:'Set Legal hold',unsetHold:'Remove Legal hold',deleteBtn:'Delete',deleteConfirm:'Delete this clip?',deleteNote:'The file will be deleted permanently · Record kept in Audit Log',deleteYes:'Delete permanently',shareTitle:'Create share link for customer / courier',shareExpire:'Expires in',shareHideNames:'Hide employee name in overlay (recommended, per PDPA)',shareBtn:'Create link',copied:'Copied',copyManual:'Please copy manually from the field above',holdSet:'Legal hold set · clip will not be auto-deleted',holdUnset:'Legal hold removed',deletedToast:'Deleted',day:'days'},
+  stations:{title:'Stations',ph:'Search by code, name or order being recorded…',col:{code:'Code',name:'Name',status:'Status',recording:'Recording',camera:'Camera',disk:'Free disk',queue:'Queue',version:'Version'},addBtn:'Add station',rotateBtn:'Rotate token',empty:'No stations match',addTitle:'Add packing station',codeLabel:'Station code',nameLabel:'Station name',createBtn:'Create & issue token',tokenTitle:'Token for',tokenNote:'Copy and keep this token · it will not be shown again',rotateTitle:'Rotate token for this station?',rotateNote:'The old token will be invalid immediately · you must update client.json with the new token',tokenFooter:'Token is used in client.json on the station PC — shown once at creation',contactAdmin:'Contact admin to add or edit stations'},
+  users:{title:'Users',ph:'Search by name, username, email, badge or role…',col:{username:'Username',fullname:'Full name',email:'Email',role:'Role',badge:'Badge',status:'Status'},addBtn:'Add user',editTitle:'Edit user',empty:'No users match',footer:'Click a row to edit · new signups default to manager role',footerMgr:'Contact admin to edit',emailHint:'· used to sign in',roleLabel:'Role',badgeLabel:'Badge barcode',badgeHint:'· for packers',pwdLabel:'New password',pwdHint:'· leave blank to keep',enableLabel:'Enabled',enableHint:'· turn off to suspend temporarily',deleteBtn:'Delete user',selfNote:'(cannot delete own account)',deleteTitle:'Delete user',deleteNote:'Account will be deleted permanently · Audit log entries retained',deleteYes:'Delete permanently',addTitle:'Add user',usernameLabel:'Username (English)',createBtn:'Create',createdToast:'User created',savedToast:'Saved',deletedToast:'Deleted'},
+  license:{title:'License',sub:'Manage system usage rights and max stations',trial:'Trial mode',installed:'License activated',customer:'Customer',maxStations:'Max stations',usage:'Using',features:'Features',validUntil:'Valid until',activatedAt:'Activated at',keyPreview:'License Key',expired:'Expired',daysLeft:'days',install:'Install new License Key',installPh:'Paste the license key from the vendor (starts with VPL-…)',installBtn:'Install License',deactBtn:'Deactivate license',deactConfirm:'Deactivating returns the system to trial mode · continue?',stationList:'Station license status',unlicensed:'Not licensed',trialNote:'License not activated · system limited to {n} stations · contact vendor to purchase',howTitle:'How to obtain a License Key',howSteps:'1. Contact the vendor (ABSS Co., Ltd.) specifying the number of stations needed\\n2. Vendor uses License Generator to create a key → sends to customer\\n3. Customer pastes the key into the field above → click Install',genLink:'For testing: open License Generator to create a demo key',activatedToast:'License installed successfully',deactivatedToast:'License deactivated'},
+  profile:{title:'My profile',sub:'Manage your info and password',changePwd:'Change password',oldPwd:'Current password',newPwd:'New password',newPwdHint:'· at least 10 characters',confirmPwd:'Confirm new password',activity:'My recent activity',usernameField:'Username',fullnameField:'Full name',roleField:'Role',badgeField:'Badge',badgeNote:'— (used only for packers at stations)',statusField:'Status',activityNote:'Showing last 30 days · Admins see all activity in Audit log',pwdFillAll:'Please fill in all fields',pwdMismatch:'New passwords do not match',pwdShort:'New password must be at least 10 characters',pwdChanged:'Password changed (demo — not actually saved)',col:{time:'Time',action:'Action',order:'Order',detail:'Detail'},acts:{share:'Created share link',search:'Search',watch:'Watch clip',download:'Download'}},
+  settings:{title:'System settings',sub:'All settings are stored server-side · apply to all stations unless overridden per-station',resetBtn:'Reset to default',saveBtn:'Save',resetConfirm:'Reset this section to defaults?',resetNote:'Only section {s} · current values will be overwritten',sections:{camera:'Camera & Recording',osd:'Overlay (OSD)',barcode:'Barcode / Scanner',storage:'Storage & NAS',upload:'Upload & Network',alerts:'Alerts',security:'Security',updates:'Station client updates',integrations:'External integrations',audit:'Audit & Legal',branding:'Brand & Language',email_otp:'Email OTP (EmailJS)'}},
+  audit:{title:'Audit log',col:{time:'Time',action:'Action',detail:'Detail'},actions:{login:'Sign in',login_failed:'Sign-in failed',share_create:'Created share link',share_view:'Opened share link',recording_delete:'Deleted clip',retention_delete:'Auto-deleted',retention_archive:'Moved to Archive',retention_policy_change:'Changed retention policy',station_create:'Added station',station_rotate_token:'Rotated token',release_upload:'Uploaded release',release_update:'Changed rollout',release_auto_halt:'Auto-halted release',client_update_ok:'Station updated OK',client_update_failed:'Station update failed',user_create:'Created user',user_update:'Edited user',user_delete:'Deleted user',user_register:'New signup',password_reset:'Password reset',otp_sent:'OTP sent',forgot_password_otp_sent:'Forgot-password OTP sent',register_otp_sent:'Signup OTP sent',license_activate:'License installed',license_deactivate:'License deactivated',settings_change:'Changed settings',settings_reset:'Reset settings',legal_hold:'Legal hold'}},
+  docs:{title:'User manual',sub:'How it works · try the station screen · FAQ',tabs:{overview:'System overview',client:'Try station screen',howto:'Step by step',faq:'FAQs'},hdr:{what:'What is Video Packing Record?',parts:'System components',how:'How it works',hw:'Recommended hardware',forPacker:'For packers (at the station)',forMgr:'For supervisor / CS',forAdmin:'For Admin',bc:'Test barcodes',bcSub:'Click to simulate a scan · behaves like a USB scanner',sim:'Simulate events',sequence:'Try in sequence'}},
+  updates:{title:'Station client updates',sub:'Release history of Station Client · {n} versions · latest v{v}',changelog:'Changes in this version',latest:'Latest',rollout:'Rollout to',pauseBtn:'Pause rollout',resumeBtn:'Resume',empty:'No versions uploaded yet',failures:'stations failed',signed:'Signed',onlyAdmin:'Only admins can change this',noDetail:'(no details)'},
+  storage:{title:'Storage',hotLabel:'Clips in Hot',archiveLabel:'Clips in Archive',free:'Free',enable:'Enable auto-archive & delete',hotDays:'Hot retention',archiveDays:'Total retention (then delete)',days:'days',dryRun:'Dry run (no delete)',saveBtn:'Save',runNow:'Run now',runNowTitle:'Run now?',runNowNote:'Deletion is irreversible · please dry-run first',runYes:'Run for real',legalFooter:'Clips with Legal hold are not deleted · files are checksum-verified in Archive before deleting source',archiveStatus:'Archive',hotStatus:'Hot',delLabel:'Delete',result:'Run result',dryResult:'Dry run',archived:'Moved to Archive',deleted:'Deleted',holdCount:'Held',skipped:'Skipped',savedToast:'Saved',errHot:'Hot must be at least 1 day',errMin:'Total retention must be at least {n} days',errMax:'Hot cannot exceed total days'},
+  auth:{brandSub:'Admin for system administrators and supervisors',signinTitle:'Sign in',signinSub:'Enter your email + password · or click the green button below to use Admin Demo instantly',emailPh:'Email',pwdPh:'Password',signinBtn:'Sign in',demoBtn:'Use Admin Demo (one click)',hintOrSelf:'Or fill in with the default admin',hintEmail:'Email',hintPwd:'Password',hintOther:'Other users: tap Create account below · forgot password: tap "Forgot password?"',emailReady:'✓ EmailJS ready · OTP will be delivered to real inbox',emailDemo:'⚠ Demo mode · OTP not actually sent (configure EmailJS in Settings after login)',forgotLink:'Forgot password?',noAccount:'No account?',signupLink:'Create account',regTitle:'Create new account',regSub:'Create a new account · default role "Supervisor / CS" · admin can change role later',regEmailPh:'Email (used to sign in and receive OTP)',regNamePh:'Full name',regPwdPh:'Password (at least 8 characters)',regBtn:'Sign up · send OTP to email →',hasAccount:'Already have an account?',loginLink:'Sign in',forgotTitle:'Forgot password?',forgotSub:'Enter your registered email · a 6-digit verification code will be sent to reset your password',forgotBtn:'Send verification code →',remembered:'Remembered your password?',otpRegTitle:'Verify sign-up',otpForgotTitle:'Set a new password',otpSentTo:'6-digit code sent to',otpExpires:'Expires in',otpExpired:'Code expired · please request a new one',otpVerifyReg:'Verify and create account',otpVerifyReset:'Verify and set new password',otpResend:'↻ Resend code',otpBack:'← Back',otpBackToLogin:'← Back to sign in',otpResendToast:'New code sent',demoBanner:'⚠ Demo mode · no real email sent',demoBannerNote:'This is a client-only demo · OTP is shown on screen instead of being emailed',demoBannerHow:'To enable real sending: Sign in as admin → menu "Settings" → "Email OTP (EmailJS)" → follow the steps',realReady:'Ready to send real email',realReadyNote:'EmailJS is configured · OTP will be sent to your inbox',mailSent:'Verification code sent',mailSentNote:'Sent to the inbox of',mailSentHint:'If not in your inbox, check Spam / Junk · the code expires in 5 minutes',mailDemo:'Simulated mailbox · demo (EmailJS not configured in Settings)',welcome:'Welcome to Video Packing · default role "Supervisor / CS"',resetOk:'Password reset successful · signed in automatically',errEmail:'Please enter an email',errPwd:'Please enter a password',errLogin:'Sign-in failed',errPwdShort:'New password must be at least 8 characters',errPwdMismatch:'New passwords do not match'},
+ },
+};
+let LANG; try{LANG=sessionStorage.getItem('vp_lang')||'en'}catch(e){LANG='en'}
+const t=(path,args)=>{const parts=path.split('.');let o=TR[LANG];for(const p of parts){if(o&&p in o)o=o[p];else return path}if(typeof o!=='string')return path;if(args)Object.keys(args).forEach(k=>{o=o.replace(new RegExp('\\\\{'+k+'\\\\}','g'),args[k])});return o};
+
+const translateChrome=()=>{
+ document.querySelectorAll('nav button[data-p]').forEach(b=>{const svg=b.querySelector('svg')?.outerHTML||'';b.innerHTML=svg+' '+t('nav.'+b.dataset.p)});
+ const gk=Object.keys(PGRP);document.querySelectorAll('nav .sec').forEach((el,i)=>{el.textContent=t('grp.'+gk[i])||gk[i]});
+ const br=document.querySelector('nav .brand');if(br){const lg=br.querySelector('.logo')?.outerHTML||'';br.innerHTML=lg+' '+t('brand')}
+ const ob=document.querySelector('#out');if(ob){const sv=ob.querySelector('svg')?.outerHTML||'';ob.innerHTML=sv+' '+t('logout')}
+};
+const mountLangFab=()=>{
+ let fab=document.querySelector('#langFab');
+ if(!fab){fab=document.createElement('button');fab.id='langFab';fab.className='lang-fab';document.body.appendChild(fab);
+  fab.onclick=()=>{LANG=LANG==='th'?'en':'th';try{sessionStorage.setItem('vp_lang',LANG)}catch(e){}mountLangFab();if(tok&&me){go(page)}else{shell()}}}
+ fab.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 010 20 15 15 0 010-20z"/></svg><span>${LANG==='th'?'EN':'TH'}</span>`;
+ fab.setAttribute('aria-label',LANG==='th'?'Switch to English':'เปลี่ยนเป็นภาษาไทย');
+ fab.title=LANG==='th'?'กดเพื่อสลับเป็น English':'Click to switch to ภาษาไทย';
+};
+
+/* wrap shell(): render + mount fab + translate nav chrome */
+const _origShell=shell;
+shell=function(){_origShell.apply(this,arguments);mountLangFab();if(tok)setTimeout(translateChrome,0)};
+
+/* ---- New dashboard: 4 rich KPI cards with sub-stats + progress bars ---- */
+const fmt=n=>(n==null?'—':Number(n).toLocaleString());
+const icoD={orders:'M9 11V7a3 3 0 016 0v4M5 9h14l-1 11H6z',cam:'M3 7h3l2-2h8l2 2h3v12H3zM12 10a4 4 0 100 8 4 4 0 000-8z',pc:'M4 5h16v10H4zM2 19h20M9 19v-4M15 19v-4',up:'M4 12a8 8 0 0114-5.3L21 4m0 4V4h-4M20 12a8 8 0 01-14 5.3L3 20m0-4v4h4',time:'M12 6v6l4 2',arrow:'M12 19V5m-7 7l7-7 7 7'};
+const sIcon=(d)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+
+const _dashAdmin=async()=>{
+ const[ov,upd,stations]=await Promise.all([api('/stats/overview'),api('/stats/updates'),api('/stations')]);
+ const bad=stations.filter(x=>!x.online||x.status.camera_ok===false);
+ const D=k=>t('dash.'+k);
+ const camPct=ov.cameras_total?Math.round(ov.cameras_online*100/ov.cameras_total):0;
+ const cliPct=ov.stations_total?Math.round(ov.stations_online*100/ov.stations_total):0;
+ $('#main').innerHTML=`
+ <div class="pageHead"><div><h1>${D('title')}</h1><div class="sub">${D('sub')}</div></div></div>
+ <div class="kpis kpis-xl">
+  <div class="card kpi-xl">
+   <div class="d" style="background:var(--acc-soft);color:var(--acc)">${sIcon(icoD.orders)}</div>
+   <div class="l">${D('orders')} · ${D('today')}</div>
+   <div class="n">${fmt(ov.orders_today)}</div>
+   <div class="xl-sub">
+    <div><span class="sn">${fmt(ov.orders_month)}</span><span class="sl">${D('month')}</span></div>
+    <div><span class="sn">${fmt(ov.orders_total)}</span><span class="sl">${D('total')}</span></div>
+   </div>
+   <div class="meter"><div class="meter-fill" style="width:${Math.min(100,ov.orders_today*4)}%"></div></div>
+  </div>
+  <div class="card kpi-xl">
+   <div class="d" style="background:var(--okbg);color:var(--ok)">${sIcon(icoD.cam)}</div>
+   <div class="l">${D('cameras')}</div>
+   <div class="n">${ov.cameras_online}<span class="total">/${ov.cameras_total}</span><span class="unit">${camPct}%</span></div>
+   <div class="xl-sub">
+    <div><span class="sn ok">${ov.cameras_online}</span><span class="sl">${D('online')}</span></div>
+    <div><span class="sn err">${ov.cameras_offline}</span><span class="sl">${D('offline')}</span></div>
+   </div>
+   <div class="meter"><div class="meter-fill ok" style="width:${camPct}%"></div></div>
+  </div>
+  <div class="card kpi-xl">
+   <div class="d" style="background:var(--infobg);color:var(--info)">${sIcon(icoD.pc)}</div>
+   <div class="l">${D('clients')}</div>
+   <div class="n">${ov.stations_online}<span class="total">/${ov.stations_total}</span><span class="unit">${cliPct}%</span></div>
+   <div class="xl-sub">
+    <div><span class="sn ok">${ov.stations_online}</span><span class="sl">${D('online')}</span></div>
+    <div><span class="sn err">${ov.stations_offline}</span><span class="sl">${D('offline')}</span></div>
+   </div>
+   <div class="meter"><div class="meter-fill info" style="width:${cliPct}%"></div></div>
+  </div>
+  <div class="card kpi-xl">
+   <div class="d" style="background:var(--warnbg);color:var(--warn)">${sIcon(icoD.up)}</div>
+   <div class="l">${D('updates')}${upd.latest?` <span class="chip">v${esc(upd.latest)}</span>`:''}</div>
+   <div class="n">${upd.percent}<span class="total">%</span></div>
+   <div class="xl-sub">
+    <div><span class="sn ok">${upd.success}</span><span class="sl">${D('success')}</span></div>
+    <div><span class="sn err">${upd.fail}</span><span class="sl">${D('failed')}</span></div>
+    <div><span class="sn warn">${upd.pending}</span><span class="sl">${D('pending')}</span></div>
+   </div>
+   <div class="meter"><div class="meter-fill ${upd.fail>0?'warn':'ok'}" style="width:${upd.percent}%"></div></div>
+  </div>
+ </div>
+ <div class="kpis">
+  <div class="card kpi"><div class="d" style="background:var(--infobg);color:var(--info)">${sIcon(icoD.time)}</div><div class="n">${ov.avg_duration_s?Math.floor(ov.avg_duration_s/60)+':'+String(Math.round(ov.avg_duration_s%60)).padStart(2,'0'):'—'}</div><div class="l">${D('avgDur')} (${D('unit')})</div></div>
+  <div class="card kpi"><div class="d" style="background:var(--warnbg);color:var(--warn)">${sIcon(icoD.arrow)}</div><div class="n">${ov.upload_backlog}</div><div class="l">${D('uploadBacklog')}</div></div>
+ </div>
+ <div class="card"><h2>${D('needCare')}</h2>${bad.length?`<div class="scroll"><table class="tbl"><tbody>${bad.map(x=>`<tr><td>${x.online?pill(D('camLost'),'err'):pill(D('offLabel'),'err')}</td><td class="mono"><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="note">${x.last_heartbeat?D('lastSeen')+' '+fdt(x.last_heartbeat):D('neverSeen')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">'+D('allGood')+'</div>'}</div>`;
+};
+
+/* Manager dashboard — task-focused: quick order lookup + minimal status + problem list */
+const _dashMgr=async()=>{
+ const[ov,stations]=await Promise.all([api('/stats/overview'),api('/stations')]);
+ const bad=stations.filter(x=>!x.online||x.status.camera_ok===false);
+ const now=new Date();
+ const dn=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'][now.getDay()];
+ const mn=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][now.getMonth()];
+ const first=(me&&(me.full_name||me.username)||'คุณ').split(' ')[0];
+ $('#main').innerHTML=`
+ <div class="pageHead"><div><h1>สวัสดี, ${esc(first)}</h1><div class="sub">วัน${dn} ที่ ${now.getDate()} ${mn} ${now.getFullYear()+543} · ${ROLE_LABEL[me.role]||me.role}</div></div></div>
+ <div class="card qLookup">
+  <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>ขอวิดีโอให้ลูกค้า</h2>
+  <div class="note">ใส่เลขออเดอร์เพื่อค้นหาคลิปวิดีโอการแพ็ก จากนั้นสร้างลิงก์แชร์ให้ลูกค้าได้ทันที</div>
+  <form id="qlf"><input id="qlc" placeholder="เช่น SO-2001" autocomplete="off"><button class="btn pri" type="submit">ค้นหา</button></form>
+ </div>
+ <div class="kpis kpis-xl">
+  <div class="card kpi-xl">
+   <div class="d" style="background:var(--acc-soft);color:var(--acc)">${sIcon(icoD.orders)}</div>
+   <div class="l">คำสั่งซื้อวันนี้</div>
+   <div class="n">${fmt(ov.orders_today)}</div>
+   <div class="xl-sub"><div><span class="sn">${fmt(ov.orders_month)}</span><span class="sl">เดือนนี้</span></div></div>
+  </div>
+  <div class="card kpi-xl">
+   <div class="d" style="background:${bad.length?'var(--errbg)':'var(--okbg)'};color:${bad.length?'var(--err)':'var(--ok)'}">${sIcon(icoD.cam)}</div>
+   <div class="l">สถานะโต๊ะแพ็ก</div>
+   <div class="n">${ov.cameras_online}<span class="total">/${ov.cameras_total}</span></div>
+   <div class="xl-sub"><div><span class="sn ok">${ov.cameras_online}</span><span class="sl">ปกติ</span></div><div><span class="sn err">${bad.length}</span><span class="sl">ต้องตรวจ</span></div></div>
+  </div>
+ </div>
+ <div class="card"><h2>${bad.length?'โต๊ะที่ต้องแจ้งผู้ดูแลระบบ':'สถานะโต๊ะแพ็ก'}</h2>${bad.length?`<div class="scroll"><table class="tbl"><tbody>${bad.map(x=>`<tr><td>${x.online?pill('กล้องหลุด','err'):pill('ออฟไลน์','err')}</td><td class="mono"><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="note">${x.last_heartbeat?'สัญญาณล่าสุด '+fdt(x.last_heartbeat):'ยังไม่เคยเชื่อมต่อ'}</td></tr>`).join('')}</tbody></table></div><div class="note" style="margin-top:12px;color:var(--warn)">⚠️ แจ้งทีม IT หรือผู้ดูแลระบบให้ตรวจสอบโต๊ะข้างต้น · กดปุ่ม "สถานะโต๊ะ" ในเมนูเพื่อดูรายละเอียดเพิ่ม</div>`:'<div class="empty">✓ ทุกโต๊ะทำงานปกติ</div>'}</div>`;
+ $('#qlf').onsubmit=e=>{e.preventDefault();const code=$('#qlc').value.trim();if(!code)return;go('search');setTimeout(()=>{const q=document.querySelector('#q');if(q){q.value=code;q.dispatchEvent(new Event('input',{bubbles:true}))}},200)};
+};
+
+/* Dispatch V.dash by role */
+V.dash=()=>(me&&me.role!=='admin')?_dashMgr():_dashAdmin();
+
+/* Profile page (both roles) */
+V.profile=async()=>{
+ if(!me)return;
+ const P=k=>t('profile.'+k);
+ const roleTr=r=>t('role.'+r)||r;
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${P('title')}</h1><div class="sub">${P('sub')}</div></div></div>
+ <div class="card"><div style="display:flex;align-items:center;gap:18px;margin-bottom:14px">
+  <div class="profileAv">${esc((me.full_name||me.username||'U').charAt(0).toUpperCase())}</div>
+  <div style="flex:1;min-width:0">
+   <div style="font-size:18px;font-weight:600;letter-spacing:-.01em">${esc(me.full_name||'')}</div>
+   <div class="note" style="margin-top:2px">${esc(me.username)} · ${esc(roleTr(me.role))}</div>
+  </div>
+ </div>
+ <div class="divider" style="margin:0 -18px 14px"></div>
+ <dl class="kv">
+  <dt>${P('usernameField')}</dt><dd class="mono">${esc(me.username)}</dd>
+  <dt>${P('fullnameField')}</dt><dd>${esc(me.full_name||'—')}</dd>
+  <dt>${P('roleField')}</dt><dd>${pill(me.role,me.role==='admin'?'err':'ok')} ${esc(roleTr(me.role))}</dd>
+  <dt>${P('badgeField')}</dt><dd class="mono">${esc(me.badge_code||P('badgeNote'))}</dd>
+  <dt>${P('statusField')}</dt><dd>${me.active?pill(t('status.active'),'ok'):pill(t('status.inactive'),'mut')}</dd>
+ </dl></div>
+ <div class="card"><h2>${P('changePwd')}</h2>
+  <div class="f" style="display:grid;gap:12px;max-width:420px">
+   <label class="ff"><span>${P('oldPwd')}</span><input type="password" id="pwOld" autocomplete="current-password"></label>
+   <label class="ff"><span>${P('newPwd')} <span class="hint">${P('newPwdHint')}</span></span><input type="password" id="pwNew" autocomplete="new-password"></label>
+   <label class="ff"><span>${P('confirmPwd')}</span><input type="password" id="pwNew2" autocomplete="new-password"></label>
+   <div><button class="btn pri" id="pwSave">${t('btn.save')}</button></div>
+  </div>
+ </div>
+ <div class="card"><h2>${P('activity')}</h2>
+  <div class="scroll"><table class="tbl"><thead><tr><th>${P('col.time')}</th><th>${P('col.action')}</th><th>${P('col.order')}</th><th>${P('col.detail')}</th></tr></thead><tbody>
+   <tr><td class="mono note">14:23</td><td>${P('acts.share')}</td><td class="mono"><b>SO-4005</b></td><td class="note">—</td></tr>
+   <tr><td class="mono note">13:11</td><td>${P('acts.search')}</td><td class="mono"><b>SO-3998</b></td><td class="note">—</td></tr>
+   <tr><td class="mono note">11:45</td><td>${P('acts.watch')}</td><td class="mono"><b>SO-3952</b></td><td class="note">—</td></tr>
+   <tr><td class="mono note">10:22</td><td>${P('acts.download')}</td><td class="mono"><b>SO-3952</b></td><td class="note">8.4 MB</td></tr>
+  </tbody></table></div>
+  <div class="note" style="margin-top:10px">${P('activityNote')}</div>
+ </div>`;
+ $('#pwSave').onclick=()=>{const o=$('#pwOld').value,n=$('#pwNew').value,n2=$('#pwNew2').value;
+  if(!o||!n||!n2)return toast(P('pwdFillAll'));
+  if(n!==n2)return toast(P('pwdMismatch'));
+  if(n.length<10)return toast(P('pwdShort'));
+  toast(P('pwdChanged'));['#pwOld','#pwNew','#pwNew2'].forEach(i=>$(i).value='')};
+};
+
+/* ---- Floating + Add button (bottom-left of content area) ---- */
+const mountAddFab=(label,onClick)=>{
+ removeAddFab();
+ const fab=document.createElement('button');fab.id='addFab';fab.className='add-fab';
+ fab.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>${esc(label)}</span>`;
+ fab.onclick=onClick;document.body.appendChild(fab);
+};
+const removeAddFab=()=>{document.querySelector('#addFab')?.remove()};
+const _iconSearch=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>`;
+const searchInput=(ph)=>`<label class="searchbox">${_iconSearch}<input id="q" type="search" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+
+/* ---- Stations: search + FAB (admin only) + role-aware actions ---- */
+V.stations=async()=>{
+ const isAdmin=me&&me.role==='admin';
+ const isPacker=me&&me.role==='packer';
+ let st=await api('/stations');
+ // Packer sees only their own station (assigned via station_id)
+ if(isPacker){st=st.filter(x=>x.id===me.station_id)}
+ const total=st.length,onlineN=st.filter(x=>x.online).length,camOff=st.filter(x=>x.online&&x.status.camera_ok===false).length;
+ const row=x=>`<tr><td class="mono"><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td>${stn(x)}</td><td class="mono">${esc(x.status.current_order||'—')}</td><td>${x.status.camera_ok===false?pill('หลุด','err'):x.online?pill('ปกติ','ok'):'—'}</td><td class="mono">${x.status.disk_free_gb??'—'} GB</td><td>${x.status.queue_len?pill(x.status.queue_len+' ไฟล์','warn'):'0'}</td><td class="mono">${esc(x.status.version||'—')}</td>${isAdmin?`<td style="white-space:nowrap;display:flex;gap:4px;justify-content:flex-end"><button class="btn" data-edit="${x.id}">แก้ไข</button><button class="btn" data-del="${x.id}" style="color:var(--err)">ลบ</button><button class="btn" data-rot="${x.id}">หมุนโทเคน</button></td>`:''}</tr>`;
+ const TS=k=>t('stations.'+k),ST=k=>t('status.'+k);
+ const subtitle=isAdmin?`${ST('all')} ${total} ${TS('title')} · ${ST('online')} ${onlineN} · ${ST('offline')} ${total-onlineN} · ${t('dash.camLost')} ${camOff}`:`${ST('all')} ${total} ${TS('title')} · ${ST('ok')} ${onlineN-camOff}`;
+ const footer=isAdmin?`โทเคนใช้ใส่ใน <code>client.json</code> ของเครื่องลูก — แสดงครั้งเดียวตอนสร้าง`:`ต้องการเพิ่ม/แก้ไขโต๊ะ ติดต่อผู้ดูแลระบบ`;
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${TS('title')}</h1><div class="sub">${subtitle}</div></div>${searchInput(TS('ph'))}</div>
+ <div class="card scroll"><table class="tbl"><thead><tr><th>${TS('col.code')}</th><th>${TS('col.name')}</th><th>${TS('col.status')}</th><th>${TS('col.recording')}</th><th>${TS('col.camera')}</th><th>${TS('col.disk')}</th><th>${TS('col.queue')}</th><th>${TS('col.version')}</th>${isAdmin?'<th></th>':''}</tr></thead><tbody id="stbody"></tbody></table></div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 2px"><span class="note" id="stcount"></span><span class="note">${footer}</span></div>`;
+ const cols=isAdmin?9:8;
+ const tokenModal=r=>modal(`<h2>โทเคนของ ${esc(r.code)}</h2><div class="note">คัดลอกเก็บไว้ ระบบจะไม่แสดงโทเคนนี้อีกเลย</div><code>${esc(r.device_token)}</code><div class="head"><span></span><button class="btn pri" data-close>${t('btn.close')}</button></div>`);
+
+ // Build the form fields shared by Add + Edit. `v` is a station object or {}
+ const stnFormHTML=(v,isEdit)=>{
+  const c=v.camera||{};const m=v.modules||{};
+  const CODECS=['H.264','H.265','MJPEG'];
+  const RES=['1920x1080','1280x720','2560x1440','3840x2160'];
+  const FPS=[10,15,20,25,30];
+  const codecSel=CODECS.map(o=>`<option ${o===(c.codec||'H.264')?'selected':''}>${o}</option>`).join('');
+  const resSel=RES.map(o=>`<option ${o===(c.resolution||'1920x1080')?'selected':''}>${o}</option>`).join('');
+  const fpsSel=FPS.map(o=>`<option ${o===(c.fps||15)?'selected':''}>${o}</option>`).join('');
+  return `<div class="f" style="display:grid;gap:14px;max-height:66vh;overflow:auto;padding-right:4px">
+   <div>
+    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">ข้อมูลโต๊ะ</div>
+    <div class="grid2">
+     <label class="ff"><span>รหัสโต๊ะ ${isEdit?'<span class="hint">· แก้ไขไม่ได้</span>':''}</span><input id="c" placeholder="เช่น PK-05" value="${esc(v.code||'')}" ${isEdit?'disabled':''}></label>
+     <label class="ff"><span>ชื่อโต๊ะ</span><input id="n" placeholder="เช่น โต๊ะแพ็ก 5" value="${esc(v.name||'')}"></label>
+    </div>
+   </div>
+   <div>
+    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">IP Camera · Dahua / ONVIF</div>
+    <div class="grid2">
+     <label class="ff"><span>IP Address <span class="hint">· เช่น 192.168.1.62</span></span><input id="cip" placeholder="192.168.1.62" value="${esc(c.ip||'')}"></label>
+     <label class="ff"><span>RTSP Port</span><input id="cport" type="number" min="1" max="65535" value="${c.port||554}"></label>
+     <label class="ff"><span>Username</span><input id="cuser" placeholder="admin" value="${esc(c.username||'admin')}"></label>
+     <label class="ff"><span>Password</span><input id="cpass" type="password" placeholder="••••••••" autocomplete="new-password"></label>
+     <label class="ff" style="grid-column:1/-1"><span>RTSP Path</span><input id="cpath" placeholder="/cam/realmonitor?channel=1&amp;subtype=0" value="${esc(c.rtsp_path||'/cam/realmonitor?channel=1&subtype=0')}"></label>
+     <label class="ff"><span>Codec</span><select id="ccodec">${codecSel}</select></label>
+     <label class="ff"><span>Resolution</span><select id="cres">${resSel}</select></label>
+     <label class="ff"><span>Frame rate</span><select id="cfps">${fpsSel}</select></label>
+     <label class="ff"><span>ONVIF Port</span><input id="convif" type="number" min="1" max="65535" value="${c.onvif_port||80}"></label>
+     <label class="row"><input id="caudio" type="checkbox" ${c.audio?'checked':''}><span>เปิดบันทึกเสียงจากกล้อง</span></label>
+     <label class="row"><input id="cbrand" type="hidden" value="Dahua"><span style="color:var(--muted)">แบรนด์: <b>Dahua</b> (รองรับ ONVIF, Hikvision, Axis ได้)</span></label>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+     <button class="btn" type="button" id="testConn" style="background:var(--acc-soft);color:var(--acc);border-color:var(--acc);font-weight:600">🔌 ทดสอบการเชื่อมต่อ</button>
+     <span id="testMsg" class="note"></span>
+    </div>
+   </div>
+   <div>
+    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">Module ที่เปิดใช้งาน</div>
+    <div class="grid2">
+     <label class="row"><input id="mRec" type="checkbox" ${m.record!==false?'checked':''}><span><b>Recording</b> <span class="hint">· บันทึกคลิป MP4 ตามออเดอร์</span></span></label>
+     <label class="row"><input id="mOsd" type="checkbox" ${m.osd!==false?'checked':''}><span><b>OSD overlay</b> <span class="hint">· แสดงเลขออเดอร์/เวลาบนวิดีโอ</span></span></label>
+     <label class="row"><input id="mUp" type="checkbox" ${m.upload!==false?'checked':''}><span><b>Auto-upload</b> <span class="hint">· อัปโหลดเข้า server อัตโนมัติ</span></span></label>
+     <label class="row"><input id="mPre" type="checkbox" ${m.preroll!==false?'checked':''}><span><b>Pre-roll buffer</b> <span class="hint">· บันทึกก่อนสแกน 4 วินาที</span></span></label>
+     <label class="row"><input id="mWm" type="checkbox" ${m.watermark?'checked':''}><span><b>Watermark โลโก้</b></span></label>
+     <label class="row"><input id="mMo" type="checkbox" ${m.motion?'checked':''}><span><b>Motion detect</b> <span class="hint">· แจ้งเตือนเมื่อไม่มีการเคลื่อนไหวนาน</span></span></label>
+    </div>
+   </div>
+  </div>`;
+ };
+
+ // Build the request payload from the form
+ const readStnForm=()=>({
+  code:$('#c').value.trim(),name:$('#n').value.trim(),
+  camera_ip:$('#cip').value.trim(),camera_port:+$('#cport').value,
+  rtsp_path:$('#cpath').value.trim(),cam_username:$('#cuser').value.trim(),
+  codec:$('#ccodec').value,resolution:$('#cres').value,fps:+$('#cfps').value,
+  onvif_port:+$('#convif').value,audio_enabled:$('#caudio').checked,brand:'Dahua',
+  mod_record:$('#mRec').checked,mod_osd:$('#mOsd').checked,mod_upload:$('#mUp').checked,
+  mod_preroll:$('#mPre').checked,mod_watermark:$('#mWm').checked,mod_motion:$('#mMo').checked,
+ });
+
+ const wireTestConn=()=>{
+  if(!$('#testConn'))return;
+  $('#testConn').onclick=async()=>{
+   const btn=$('#testConn'),msg=$('#testMsg');
+   btn.disabled=true;msg.innerHTML='<span style="color:var(--muted)">กำลังเชื่อมต่อ…</span>';
+   try{const r=await api('/stations/connection-test',{method:'POST',json:readStnForm()});
+    if(r.ok){msg.innerHTML=`<span style="color:var(--ok);font-weight:600">✓ เชื่อมต่อสำเร็จ · ${r.latency_ms}ms · ${esc(r.codec)} ${esc(r.resolution)}@${r.fps}fps · ONVIF: ${r.onvif?'ok':'—'}</span>`}
+    else{msg.innerHTML=`<span style="color:var(--err);font-weight:600">✗ ${esc(r.error||'เชื่อมต่อไม่สำเร็จ')}</span>`}
+   }catch(e){msg.innerHTML=`<span style="color:var(--err)">✗ ${esc(e.message||e)}</span>`}
+   finally{btn.disabled=false}
+  };
+ };
+
+ const openAddStation=()=>modal(`<h2>${TS('addBtn')}</h2>${stnFormHTML({},false)}<div class="head" style="border-top:1px solid var(--line);padding-top:12px;margin-top:8px"><button class="btn" data-close>${t('btn.cancel')}</button><button class="btn pri" id="ok">${t('btn.add')}</button></div>`,()=>{
+  wireTestConn();
+  $('#ok').onclick=guard(async()=>{const r=await api('/stations',{method:'POST',json:readStnForm()});$('#modal').hidden=true;tokenModal(r);go('stations')});
+ });
+
+ const openEditStation=x=>modal(`<h2>แก้ไข: ${esc(x.code)}</h2>${stnFormHTML(x,true)}<div class="head" style="border-top:1px solid var(--line);padding-top:12px;margin-top:8px"><button class="btn danger" id="delBtn" style="color:var(--err)">ลบโต๊ะ</button><div class="ctl"><button class="btn" data-close>${t('btn.cancel')}</button><button class="btn pri" id="ok">${t('btn.save')||'บันทึก'}</button></div></div>`,()=>{
+  wireTestConn();
+  $('#ok').onclick=guard(async()=>{const f=readStnForm();await api('/stations/'+x.id,{method:'PATCH',json:{name:f.name,camera:{ip:f.camera_ip,port:f.camera_port,rtsp_path:f.rtsp_path,username:f.cam_username,codec:f.codec,resolution:f.resolution,fps:f.fps,onvif_port:f.onvif_port,audio:f.audio_enabled,brand:'Dahua'},modules:{record:f.mod_record,osd:f.mod_osd,upload:f.mod_upload,preroll:f.mod_preroll,watermark:f.mod_watermark,motion:f.mod_motion}}});$('#modal').hidden=true;toast('บันทึก '+x.code+' แล้ว');go('stations')});
+  $('#delBtn').onclick=()=>openDeleteStation(x);
+ });
+
+ const openDeleteStation=x=>modal(`<h2>ลบโต๊ะ ${esc(x.code)}?</h2><div class="note">โต๊ะจะถูกลบถาวร · คลิปที่บันทึกไว้แล้วยังอยู่และค้นหาได้จากหน้า Search · ประวัติยังอยู่ใน Audit log</div><div class="head"><button class="btn" data-close>${t('btn.cancel')}</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">ลบถาวร</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/stations/'+x.id,{method:'DELETE'});$('#modal').hidden=true;toast('ลบ '+x.code+' แล้ว');go('stations')}));
+
+ const wireActions=()=>{
+  document.querySelectorAll('[data-rot]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();modal(`<h2>${TS('rotateBtn')}?</h2><div class="note">โทเคนเก่าจะใช้ไม่ได้ทันที ต้องแก้ <code>client.json</code> ของโต๊ะนั้นด้วยโทเคนใหม่</div><div class="head"><button class="btn" data-close>${t('btn.cancel')}</button><button class="btn pri" id="ok">${TS('rotateBtn')}</button></div>`,()=>$('#ok').onclick=guard(async()=>{$('#modal').hidden=true;tokenModal(await api(`/stations/${b.dataset.rot}/rotate-token`,{method:'POST'}))}))});
+  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();openEditStation(st.find(x=>x.id===+b.dataset.edit))});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();openDeleteStation(st.find(x=>x.id===+b.dataset.del))});
+ };
+
+ let q='';const apply=()=>{const ql=q.toLowerCase().trim();const f=ql?st.filter(x=>x.code.toLowerCase().includes(ql)||(x.name||'').toLowerCase().includes(ql)||(x.status.current_order||'').toLowerCase().includes(ql)):st;
+  $('#stbody').innerHTML=f.length?f.map(row).join(''):`<tr><td colspan="${cols}" class="empty">${TS('empty')}</td></tr>`;
+  $('#stcount').textContent=ql?`${ST('showing')} ${f.length} / ${total}`:`${ST('all')} ${total}`;if(isAdmin)wireActions()};
+ apply();let dt;$('#q').oninput=e=>{clearTimeout(dt);dt=setTimeout(()=>{q=e.target.value;apply()},100)};
+ if(isAdmin){mountAddFab(TS('addBtn'),openAddStation);cleanup=removeAddFab}
+ else{removeAddFab();cleanup=null}
+};
+
+/* ---- Users: search + FAB + admin edit/delete ---- */
+V.users=async()=>{
+ const isAdmin=me&&me.role==='admin';
+ const us=await api('/users');
+ const roleClr=r=>r==='admin'?'err':r==='manager'?'info':'ok';
+ const row=u=>`<tr${isAdmin?' class="row" data-id="'+u.id+'" tabindex="0"':''}>
+  <td class="mono"><b>${esc(u.username)}</b></td>
+  <td>${esc(u.full_name||'—')}</td>
+  <td class="mono note">${esc(u.email||'—')}</td>
+  <td>${pill(u.role,roleClr(u.role))}</td>
+  <td class="mono">${esc(u.badge_code||'—')}</td>
+  <td>${u.active?pill('ใช้งาน','ok'):pill('ปิด','mut')}</td>
+  ${isAdmin?`<td style="white-space:nowrap;display:flex;gap:4px;justify-content:flex-end"><button class="btn" data-edit="${u.id}">แก้ไข</button>${u.id!==me.id?`<button class="btn" data-ud="${u.id}" style="color:var(--err)">ลบ</button>`:''}</td>`:''}
+ </tr>`;
+ const cols=isAdmin?7:6;
+ const TU=k=>t('users.'+k),ST=k=>t('status.'+k);
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${TU('title')}</h1><div class="sub">${ST('all')} ${us.length} · admin ${us.filter(u=>u.role==='admin').length} · manager ${us.filter(u=>u.role==='manager').length} · packer ${us.filter(u=>u.role==='packer').length}</div></div>${searchInput(TU('ph'))}</div>
+ <div class="card scroll"><table class="tbl"><thead><tr><th>${TU('col.username')}</th><th>${TU('col.fullname')}</th><th>${TU('col.email')}</th><th>${TU('col.role')}</th><th>${TU('col.badge')}</th><th>${TU('col.status')}</th>${isAdmin?'<th></th>':''}</tr></thead><tbody id="usbody"></tbody></table></div>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 2px"><span class="note" id="uscount"></span><span class="note">${isAdmin?'คลิกที่แถวเพื่อแก้ไข · default role ของผู้สมัครใหม่คือ manager':'ต้องการแก้ไขติดต่อ admin'}</span></div>`;
+
+ const openEdit=u=>{
+  const canDelSelf=u.id!==me.id;
+  const html=`<h2>แก้ไขผู้ใช้: ${esc(u.username)}</h2>
+   <div class="f" style="display:grid;gap:12px">
+    <label class="ff"><span>อีเมล <span class="hint">· ใช้ login</span></span><input id="em" type="email" value="${esc(u.email||'')}"></label>
+    <label class="ff"><span>ชื่อ-นามสกุล</span><input id="fn" value="${esc(u.full_name||'')}"></label>
+    <label class="ff"><span>สิทธิ์</span><select id="rl">
+     <option value="packer" ${u.role==='packer'?'selected':''}>packer (พนักงานแพ็ก)</option>
+     <option value="manager" ${u.role==='manager'?'selected':''}>manager (หัวหน้า / CS)</option>
+     <option value="admin" ${u.role==='admin'?'selected':''}>admin (ผู้ดูแลระบบ)</option>
+    </select></label>
+    <label class="ff"><span>รหัสบาร์โค้ดบนบัตร <span class="hint">· สำหรับ packer</span></span><input id="bc" value="${esc(u.badge_code||'')}" placeholder="เช่น EMP005"></label>
+    <label class="ff"><span>รหัสผ่านใหม่ <span class="hint">· เว้นว่างถ้าไม่เปลี่ยน</span></span><input id="pw" type="password" autocomplete="new-password"></label>
+    <label class="row"><input id="ac" type="checkbox" ${u.active?'checked':''}><span>เปิดใช้งาน <span style="color:var(--muted2);font-size:11.5px">· ปิดเพื่อระงับชั่วคราว</span></span></label>
+   </div>
+   <div class="head" style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
+    ${canDelSelf?'<button class="btn danger" id="del">ลบผู้ใช้</button>':'<span class="note">(ลบบัญชีตัวเองไม่ได้)</span>'}
+    <div class="ctl"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">บันทึก</button></div>
+   </div>`;
+  modal(html,()=>{
+   $('#ok').onclick=guard(async()=>{
+    const body={email:$('#em').value.trim()||null,full_name:$('#fn').value.trim(),role:$('#rl').value,badge_code:$('#bc').value.trim()||null,active:$('#ac').checked};
+    if($('#pw').value)body.password=$('#pw').value;
+    await api('/users/'+u.id,{method:'PATCH',json:body});
+    $('#modal').hidden=true;toast('บันทึก '+(u.full_name||u.username)+' แล้ว');go('users');
+   });
+   if(canDelSelf)$('#del').onclick=()=>modal(`<h2>ลบผู้ใช้ ${esc(u.username)}?</h2><div class="note">บัญชีจะถูกลบถาวร · ประวัติที่ทำไว้ยังอยู่ใน Audit log</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">ลบถาวร</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/users/'+u.id,{method:'DELETE'});$('#modal').hidden=true;toast('ลบ '+(u.full_name||u.username)+' แล้ว');go('users')}));
+  });
+ };
+
+ let q='';const apply=()=>{const ql=q.toLowerCase().trim();const f=ql?us.filter(u=>(u.username||'').toLowerCase().includes(ql)||(u.full_name||'').toLowerCase().includes(ql)||(u.email||'').toLowerCase().includes(ql)||(u.badge_code||'').toLowerCase().includes(ql)||(u.role||'').toLowerCase().includes(ql)):us;
+  $('#usbody').innerHTML=f.length?f.map(row).join(''):`<tr><td colspan="${cols}" class="empty">ไม่พบผู้ใช้ที่ตรงกับคำค้นหา</td></tr>`;
+  $('#uscount').textContent=ql?`แสดง ${f.length} / ${us.length} คน`:`ทั้งหมด ${us.length} คน`;
+  if(isAdmin){
+   document.querySelectorAll('tr.row[data-id]').forEach(tr=>{const u=us.find(x=>x.id===+tr.dataset.id);tr.onclick=e=>{if(!e.target.closest('button'))openEdit(u)};tr.onkeydown=e=>{if(e.key==='Enter')openEdit(u)}});
+   document.querySelectorAll('[data-edit]').forEach(b=>{b.onclick=e=>{e.stopPropagation();openEdit(us.find(x=>x.id===+b.dataset.edit))}});
+   document.querySelectorAll('[data-ud]').forEach(b=>{b.onclick=e=>{e.stopPropagation();const u=us.find(x=>x.id===+b.dataset.ud);modal(`<h2>ลบผู้ใช้ ${esc(u.username)}?</h2><div class="note">บัญชีจะถูกลบถาวร · ประวัติที่ทำไว้ยังอยู่ใน Audit log</div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">ลบถาวร</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/users/'+u.id,{method:'DELETE'});$('#modal').hidden=true;toast('ลบ '+(u.full_name||u.username)+' แล้ว');go('users')}))}});
+  }};
+ apply();let dt;$('#q').oninput=e=>{clearTimeout(dt);dt=setTimeout(()=>{q=e.target.value;apply()},100)};
+ if(!isAdmin){removeAddFab();cleanup=null;return}
+ mountAddFab('เพิ่มผู้ใช้',()=>modal(`<h2>เพิ่มผู้ใช้</h2><div class="f" style="display:grid;gap:10px"><label class="ff"><span>อีเมล <span class="hint">· ใช้ login ด้วย OTP</span></span><input id="em" type="email" placeholder="user@abss.co.th"></label><label class="ff"><span>ชื่อผู้ใช้ (ภาษาอังกฤษ)</span><input id="un" placeholder="เช่น somchai"></label><label class="ff"><span>ชื่อ-นามสกุล</span><input id="fn" placeholder="เช่น สมชาย ใจดี"></label><label class="ff"><span>สิทธิ์</span><select id="rl"><option value="packer">packer (พนักงานแพ็ก)</option><option value="manager" selected>manager (หัวหน้า / CS)</option><option value="admin">admin (ผู้ดูแลระบบ)</option></select></label><label class="ff"><span>รหัสบาร์โค้ดบนบัตร <span class="hint">· สำหรับ packer</span></span><input id="bc" placeholder="เช่น EMP005"></label><label class="ff"><span>รหัสผ่าน <span class="hint">· สำหรับ login web</span></span><input id="pw" type="password"></label></div><div class="head"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">สร้าง</button></div>`,()=>$('#ok').onclick=guard(async()=>{const j={username:$('#un').value.trim(),full_name:$('#fn').value.trim(),role:$('#rl').value};if($('#em').value.trim())j.email=$('#em').value.trim();if($('#bc').value.trim())j.badge_code=$('#bc').value.trim();if($('#pw').value)j.password=$('#pw').value;await api('/users',{method:'POST',json:j});$('#modal').hidden=true;toast('สร้างผู้ใช้แล้ว');go('users')})));
+ cleanup=removeAddFab;
+};
+
+/* ---- Updates: show each release as a card with full changelog ---- */
+V.updates=async()=>{
+ const isAdmin=me&&me.role==='admin';
+ const rl=await api('/releases');
+ const fmtDate=s=>{const d=new Date(s);const mo=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getMonth()];return `${d.getDate()} ${mo} ${d.getFullYear()+543}`};
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${t('updates.title')}</h1><div class="sub">${t('updates.sub',{n:rl.length,v:rl[0]?.version||'—'})}</div></div></div>
+ <div class="releaseList">
+ ${rl.length?rl.map((x,i)=>{
+  const rolloutOpts=[0,5,25,50,100];const hasCustom=!rolloutOpts.includes(x.rollout_percent);
+  const chlog=(x.changelog||[]).map(c=>`<li>${esc(c)}</li>`).join('');
+  return `<article class="release">
+   <header>
+    <span class="v">v${esc(x.version)}</span>
+    <span class="d">${fmtDate(x.created_at)}</span>
+    <span class="d">· ${mb(x.size_bytes)}</span>
+    ${i===0?`<span class="pill info plain">${t('updates.latest')}</span>`:''}
+    ${x.active?pill(t('status.active'),'ok'):pill(t('updates.pauseBtn'),'err')}
+    ${x.signature?pill(t('updates.signed'),'mut'):''}
+    ${x.failures?pill(x.failures+' '+t('updates.failures'),'err'):''}
+    <span class="sp"></span>
+    <span class="chip plain" style="background:var(--acc-soft);color:var(--acc);border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600">Rollout ${x.rollout_percent}%</span>
+   </header>
+   ${chlog?`<div><b style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px">${t('updates.changelog')}</b><ul>${chlog}</ul></div>`:`<div class="note">${t('updates.noDetail')}</div>`}
+   ${isAdmin?`<footer>
+    <label>${t('updates.rollout')}: <select data-pct="${esc(x.version)}">${rolloutOpts.map(p=>`<option value="${p}" ${p===x.rollout_percent?'selected':''}>${p}%</option>`).join('')}${hasCustom?`<option selected>${x.rollout_percent}%</option>`:''}</select></label>
+    <button class="btn" data-act="${esc(x.version)}" data-on="${x.active}">${x.active?t('updates.pauseBtn'):t('updates.resumeBtn')}</button>
+    <span class="sp" style="flex:1"></span>
+    <span>SHA-256: <code>${esc((x.sha256||'').slice(0,16))}…</code></span>
+   </footer>`:`<footer><span>${t('updates.onlyAdmin')} · <code>SHA-256: ${esc((x.sha256||'').slice(0,16))}…</code></span></footer>`}
+  </article>`}).join(''):'<div class="card empty">ยังไม่มีเวอร์ชันที่อัปโหลด</div>'}
+ </div>
+ ${isAdmin?`<p class="note" style="margin-top:14px">อัปโหลดเวอร์ชันใหม่ด้วย <code>python tools/build_release.py X.Y.Z --server … --admin-token …</code> · เริ่มที่ 0% แล้วค่อยเพิ่มเป็น 5% → 25% → 100% · เครื่องจะสลับเวอร์ชันเฉพาะตอนว่าง และถอยกลับเองถ้าเปิดไม่ขึ้น · หาก 2 โต๊ะถอยกลับ ระบบหยุดปล่อยอัตโนมัติ</p>`:''}`;
+ if(isAdmin){
+  document.querySelectorAll('[data-pct]').forEach(s=>s.onchange=guard(async()=>{await api('/releases/'+s.dataset.pct,{method:'PATCH',json:{rollout_percent:parseInt(s.value)}});toast('ปรับการทยอยปล่อยแล้ว')}));
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=guard(async()=>{await api('/releases/'+b.dataset.act,{method:'PATCH',json:{active:b.dataset.on!=='true'}});go('updates')}));
+ }
+};
+
+/* ---- Documentation / User manual ---- */
+V.docs=async()=>{
+ let cur=sessionStorage.getItem('vp_docs_tab')||'overview';
+ const TABS=[['overview',t('docs.tabs.overview')],['client',t('docs.tabs.client')],['howto',t('docs.tabs.howto')],['faq',t('docs.tabs.faq')]];
+ const BUILD={};
+ BUILD.overview=()=>`<div class="docContent"><h3>ระบบ Video Packing Record คืออะไร</h3>
+  <p>ระบบบันทึกวิดีโอการแพ็กสินค้าจากกล้อง IP ที่ติดตั้งเหนือโต๊ะแพ็ก เพื่อใช้ยืนยันการแพ็กกับลูกค้าในกรณีเกิดการร้องเรียน / เคลมสินค้า รองรับการใช้งานพร้อมกันหลายโต๊ะ (ทดสอบแล้ว 40 โต๊ะ) · 5,000 ออเดอร์ต่อวัน · 130 คลิปต่อโต๊ะต่อวัน</p>
+  <h3>ส่วนประกอบของระบบ</h3>
+  <ol>
+   <li><b>กล้อง IP</b> (เช่น Dahua IPC-HFW1230C-A) ที่ติดตั้งเหนือโต๊ะแพ็ก รองรับ RTSP · H.264/H.265</li>
+   <li><b>เครื่อง Client PC</b> ที่โต๊ะแพ็ก รัน Python Agent + Chrome Kiosk แสดงหน้าสถานะ</li>
+   <li><b>Server (Web Admin)</b> รับไฟล์อัปโหลด + จัดการ · FastAPI + SQLAlchemy + Postgres/SQLite</li>
+   <li><b>Storage</b> Hot = SSD/HDD บน server · Archive = NAS/SMB หรือ S3 compatible</li>
+  </ol>
+  <h3>การทำงานโดยสังเขป</h3>
+  <ol>
+   <li>พนักงานสแกนบัตร (<code>EMP001</code>) เข้าโต๊ะ</li>
+   <li>สแกนเลข Order (<code>SO-3001</code>) → เริ่มบันทึกวิดีโอ (พร้อม pre-roll 4 วินาที)</li>
+   <li>แพ็กสินค้าปกติ · ระบบมี auto-stop 10 นาทีถ้าลืม</li>
+   <li>สแกน Order เดิมซ้ำเพื่อหยุด หรือสแกน Order ถัดไปได้ทันที</li>
+   <li>Agent ฝังเลขออเดอร์ + เวลาบนภาพ (OSD) → เข้าคิวอัปโหลดไป Server</li>
+   <li>Server เก็บ Hot 30 วัน → ย้ายไป Archive 60 วัน → ลบ (ปรับได้ใน Settings)</li>
+  </ol>
+  <h3>Hardware ที่แนะนำ</h3>
+  <ul>
+   <li><b>Client PC (ต่อโต๊ะ):</b> CPU 2-core · RAM 8 GB · SSD 500 GB · LAN 1 Gbps · Windows 10/11 หรือ Ubuntu 22.04</li>
+   <li><b>Server:</b> CPU 8-core · RAM 32 GB · SSD 2-4 TB (Hot) + NAS Archive · LAN 10 Gbps</li>
+   <li><b>กล้อง:</b> รองรับ RTSP (Dahua, Hikvision, Axis, Bosch, Vivotek) · ไม่รองรับกล้อง Xiaomi Home ส่วนใหญ่</li>
+   <li><b>เครือข่าย:</b> VLAN แยกสำหรับกล้อง + QoS สำหรับการอัปโหลด</li>
+  </ul>
+ </div>`;
+
+ BUILD.client=()=>`<div class="clientDemo">
+  <div class="clientFrame"><iframe src="client.html" title="หน้าโต๊ะแพ็ก (Client)"></iframe></div>
+  <div style="display:grid;gap:12px;align-content:start">
+   <div class="card" style="padding:14px">
+    <h3 style="margin:0 0 4px">บาร์โค้ดทดสอบ</h3>
+    <div class="note" style="margin-bottom:8px">คลิกเพื่อจำลองการสแกน · ทำงานเหมือนเครื่องสแกน USB</div>
+    <div class="bcGrid" id="bcGrid"></div>
+    <h3 style="margin:8px 0 4px">จำลองเหตุการณ์</h3>
+    <div class="simGrid" id="simGrid"></div>
+   </div>
+   <div class="infoBox">
+    <b>ลองตามลำดับ</b><br>
+    1. คลิก <code>EMP001</code> (เข้าสู่ระบบ)<br>
+    2. คลิก <code>SO-3001</code> (เริ่มอัด)<br>
+    3. คลิก <code>SO-3001</code> อีกครั้ง (หยุด)<br>
+    4. คลิก <code>SO-2001</code> (เคยอัดแล้ว → หน้า "ซ้ำ")<br>
+    5. ไปหน้า "ค้นหา" ตรวจดูคลิปที่เพิ่งอัด
+   </div>
+  </div>
+ </div>`;
+
+ BUILD.howto=()=>`<div class="docContent">
+  <h3>สำหรับพนักงานแพ็ก (ที่โต๊ะ)</h3>
+  <ol>
+   <li>สแกนบัตรพนักงาน (รหัสขึ้นต้นด้วย EMP) เพื่อเข้าสู่ระบบ</li>
+   <li>สแกนเลข Order บนใบรายการสินค้า → หน้าจอขึ้นสีแดง <b>"กำลังบันทึก"</b></li>
+   <li>แพ็กสินค้าปกติ · สามารถหยิบ-วาง-ตรวจสอบได้</li>
+   <li>เมื่อแพ็กเสร็จ: สแกน Order เดิมอีกครั้ง หรือ สแกน Order ถัดไปทันที</li>
+   <li>ถ้ามีเสียงเตือน (กล้องหลุด / ดิสก์เต็ม) → แจ้งหัวหน้าทันที</li>
+  </ol>
+  <h3>สำหรับหัวหน้า / CS</h3>
+  <ol>
+   <li>เข้าหน้า <b>"ภาพรวม"</b> ดูสถานะโต๊ะและจำนวนออเดอร์วันนี้</li>
+   <li>เมื่อลูกค้าขอวิดีโอ → ใช้ <b>"ขอวิดีโอให้ลูกค้า"</b> ที่ dashboard ใส่เลข Order</li>
+   <li>หรือเข้าเมนู <b>"ค้นหา / ดูวิดีโอ"</b> → ค้นด้วยเลข Order / วันที่ / โต๊ะ / พนักงาน</li>
+   <li>คลิกคลิปเพื่อเปิดดู · กด <b>"แชร์ลิงก์"</b> → ตั้งอายุลิงก์ 1/7/30 วัน → คัดลอกส่งลูกค้า</li>
+   <li>หน้า <b>"สถานะโต๊ะ"</b> ดูว่าโต๊ะไหนกล้องหลุด / ออฟไลน์ → แจ้งทีม IT</li>
+  </ol>
+  <h3>สำหรับ Admin</h3>
+  <ol>
+   <li><b>จัดการผู้ใช้</b> · เพิ่ม/แก้ไข/ลบ · เปลี่ยนสิทธิ์ · reset password</li>
+   <li><b>จัดการโต๊ะ</b> · เพิ่มโต๊ะ · หมุนโทเคน (ใช้ใน <code>client.json</code> ของเครื่องลูก)</li>
+   <li><b>การเก็บไฟล์</b> · ปรับ Hot/Archive days · ทดลองรันดูผลก่อนรันจริง</li>
+   <li><b>อัปเดตเวอร์ชัน</b> · ปล่อยเวอร์ชันใหม่แบบ staged rollout (0 → 5% → 25% → 100%)</li>
+   <li><b>ตั้งค่า</b> · 12 หมวดครอบคลุมทุกค่าของระบบ</li>
+   <li><b>Audit log</b> · ประวัติการกระทำทั้งหมด</li>
+  </ol>
+ </div>`;
+
+ BUILD.faq=()=>`<div class="docContent">
+  <div class="faq"><div class="q">Q: ถ้ากล้องหลุดระหว่างบันทึก?</div><div class="a">ระบบหยุดบันทึกอัตโนมัติ (สถานะ <code>camera_lost</code>) · ไฟล์ที่บันทึกไปแล้วถูกปิดและเข้าคิวอัปโหลด · หน้าจอโต๊ะเปลี่ยนเป็น ERROR และเตือนเสียง</div></div>
+  <div class="faq"><div class="q">Q: ลูกค้าขอดูวิดีโอการแพ็ก?</div><div class="a">หน้า "ค้นหา" → ใส่เลข Order → คลิกคลิป → ปุ่ม "แชร์ลิงก์" → เลือกอายุ (1/7/30 วัน) → ซ่อนชื่อพนักงาน (PDPA) → คัดลอกลิงก์ส่งลูกค้า</div></div>
+  <div class="faq"><div class="q">Q: เก็บวิดีโอนานแค่ไหน?</div><div class="a">ค่าเริ่มต้น: Hot 30 วัน + Archive 60 วัน รวมสูงสุด 60 วันแล้วลบ (ยกเว้นคลิปที่ตั้ง Legal hold) · Admin ปรับได้ที่เมนู "การเก็บไฟล์"</div></div>
+  <div class="faq"><div class="q">Q: กล้องยี่ห้อไหนรองรับ?</div><div class="a">กล้อง IP ที่เปิด RTSP/ONVIF ได้: Dahua, Hikvision, Axis, Bosch, Vivotek, Uniview · <b>กล้อง Xiaomi Home ส่วนใหญ่ไม่รองรับ</b> เพราะไม่เปิด RTSP ออกมา · กล้องวงจรปิดธรรมดาต้องมี NVR ที่ reเผยแพร่ RTSP ออกมา</div></div>
+  <div class="faq"><div class="q">Q: ใช้เน็ตในโรงงานเท่าไหร่?</div><div class="a">ต่อกล้อง 1 ตัว ≈ 2 Mbps (คุณภาพ sub-stream) · 40 โต๊ะ ≈ 80 Mbps เฉลี่ย · peak ตอนอัปโหลดไป server ≈ 200-400 Mbps · แนะนำ LAN gigabit + VLAN กล้องแยก</div></div>
+  <div class="faq"><div class="q">Q: ถ้าเน็ตโรงงานหลุด?</div><div class="a">ไฟล์ถูกเก็บบน SSD ของ Client PC · เมื่อเน็ตกลับมา Agent ส่งต่อจากคิวอัตโนมัติ (resumable upload) · ถ้าดิสก์ใกล้เต็มมีเสียงเตือน</div></div>
+  <div class="faq"><div class="q">Q: ลืมหยุดบันทึกแล้วไปทำอย่างอื่น?</div><div class="a">ระบบ auto-stop เมื่อถึง 10 นาที (ปรับได้ใน Settings) · หน้าจอเตือนล่วงหน้า · คลิปยังอัปโหลดปกติ</div></div>
+  <div class="faq"><div class="q">Q: Reset password ของพนักงาน?</div><div class="a">Admin → "ผู้ใช้" → คลิกแถวของผู้ใช้นั้น → ใส่รหัสผ่านใหม่ในช่อง "รหัสผ่านใหม่" → บันทึก · หรือให้ผู้ใช้สมัครใหม่ด้วย Email อื่นเองก็ได้</div></div>
+  <div class="faq"><div class="q">Q: จะใช้ส่ง OTP จริงไปที่อีเมลได้ยังไง?</div><div class="a">Admin → "ตั้งค่า" → "อีเมล OTP (EmailJS)" → ทำตามคำแนะนำในนั้น · ต้องสมัคร emailjs.com (ฟรี 200 emails/เดือน) · ตั้งค่า Service, Template, Public Key · บันทึก · สำหรับ production ควรย้ายไปทำที่ backend ด้วย SMTP</div></div>
+ </div>`;
+
+ const render=()=>`<div class="pageHead"><div><h1>${t('docs.title')}</h1><div class="sub">${t('docs.sub')}</div></div></div>
+  <div class="docTabs">${TABS.map(([k,l])=>`<button data-dt="${k}" aria-pressed="${k===cur}">${esc(l)}</button>`).join('')}</div>
+  <div id="docBody">${BUILD[cur]()}</div>`;
+ $('#main').innerHTML=render();
+
+ const wireClient=()=>{
+  const codes=['EMP001','EMP002','SO-3001','SO-3002','SO-3003','SO-2001'];
+  const g=$('#bcGrid');if(!g)return;
+  g.innerHTML=codes.map(c=>`<button data-c="${c}">${c}</button>`).join('');
+  g.onclick=e=>{const b=e.target.closest('button');if(b)top.VP.agent.scan(b.dataset.c)};
+  const sims=[['cam','กล้องหลุด'],['disk','ดิสก์เต็ม'],['net','เน็ตหลุด'],['fast','เร่ง ×60'],['mute','ปิดเสียง']];
+  const s=$('#simGrid');s.innerHTML=sims.map(([k,l])=>`<button data-a="${k}">${l}</button>`).join('');
+  const on={};
+  s.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;on[a]=!on[a];b.classList.toggle('on',on[a]);
+   const V=top.VP;if(a==='cam')V.agent.blocker('camera',on[a]);if(a==='disk')V.agent.blocker('disk',on[a]);
+   if(a==='net')V.agent.setOnline(!on[a]);if(a==='fast')V.agent.setSpeed(on[a]?60:1);if(a==='mute')V.agent.setMuted(on[a])};
+ };
+ if(cur==='client')wireClient();
+
+ document.querySelectorAll('.docTabs button').forEach(b=>b.onclick=()=>{cur=b.dataset.dt;sessionStorage.setItem('vp_docs_tab',cur);
+  document.querySelectorAll('.docTabs button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.dt===cur));
+  $('#docBody').innerHTML=BUILD[cur]();if(cur==='client')wireClient()});
+};
+
+/* ---- License management (admin only) ---- */
+V.license=async()=>{
+ if(!(me&&me.role==='admin')){removeAddFab();return go('dash')}
+ removeAddFab();
+ const lic=await api('/license');
+ const stns=await api('/license/stations');
+ const T=k=>t('license.'+k);
+ const B=k=>t('btn.'+k);
+ const daysUntil=lic.valid_until?Math.floor((new Date(lic.valid_until)-Date.now())/86400e3):null;
+ const isExpiring=daysUntil!==null&&daysUntil<30&&daysUntil>=0;
+ const usedPct=lic.max_stations?Math.round(lic.licensed_stations*100/lic.max_stations):0;
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${T('title')}</h1><div class="sub">${T('sub')}</div></div></div>
+  <div class="kpis kpis-xl">
+   <div class="card kpi-xl"><div class="d" style="background:var(--acc-soft);color:var(--acc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICN.license}"/></svg></div>
+    <div class="l">${T('usage')} · ${lic.activated?'License':T('trial')}</div>
+    <div class="n">${lic.licensed_stations}<span class="total">/${lic.max_stations}</span></div>
+    <div class="xl-sub">
+     <div><span class="sn ok">${lic.licensed_stations}</span><span class="sl">${t('status.licensed')}</span></div>
+     <div><span class="sn err">${lic.unlicensed_stations}</span><span class="sl">${t('status.unlicensed')}</span></div>
+     <div><span class="sn">${lic.total_stations}</span><span class="sl">${t('status.all')}</span></div>
+    </div>
+    <div class="meter"><div class="meter-fill ${usedPct>=90?'warn':'ok'}" style="width:${usedPct}%"></div></div>
+   </div>
+  </div>
+  ${lic.activated?`
+  <div class="card">
+   <div class="${lic.expired?'warnBox':'emailSent'}" style="padding:14px;margin-bottom:14px">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;flex:0 0 18px"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+    <div><b>${lic.expired?T('expired'):T('installed')}</b>${lic.expired?'':`${isExpiring?` <span style="color:var(--warn)">· ${daysUntil} ${T('daysLeft')}</span>`:''}`}<br><span style="color:var(--muted);font-size:12px">${esc(lic.customer)} · ${lic.licensed_stations}/${lic.max_stations} ${t('nav.stations')}</span></div>
+   </div>
+   <dl class="kv">
+    <dt>${T('customer')}</dt><dd>${esc(lic.customer)}</dd>
+    <dt>${T('maxStations')}</dt><dd class="mono">${lic.max_stations}</dd>
+    <dt>${T('usage')}</dt><dd class="mono">${lic.licensed_stations} / ${lic.max_stations} (${usedPct}%)</dd>
+    <dt>${T('validUntil')}</dt><dd class="mono">${lic.valid_until?lic.valid_until.slice(0,10):'—'} ${daysUntil!==null?`<span class="note">(${daysUntil>=0?daysUntil+' '+T('daysLeft'):T('expired')})</span>`:''}</dd>
+    <dt>${T('features')}</dt><dd>${(lic.features||[]).map(f=>`<span class="pill info plain" style="margin-right:4px">${esc(f)}</span>`).join('')||'<span class="note">—</span>'}</dd>
+    <dt>${T('activatedAt')}</dt><dd class="mono">${lic.activated_at?lic.activated_at.slice(0,19).replace('T',' '):'—'}</dd>
+    <dt>${T('keyPreview')}</dt><dd class="mono" style="word-break:break-all;font-size:11.5px">${esc(lic.key_preview||'')}</dd>
+   </dl>
+   <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn danger" id="deact">${T('deactBtn')}</button>
+    <button class="btn" id="showInstall">${T('install')}</button>
+   </div>
+   <div id="installForm" hidden style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)">
+    <label class="ff"><span>${T('install')}</span><textarea id="lkey" rows="4" placeholder="${T('installPh')}" style="font-family:var(--mono);font-size:11px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r)"></textarea></label>
+    <div style="margin-top:8px"><button class="btn pri" id="act">${T('installBtn')}</button></div>
+   </div>
+  </div>`:`
+  <div class="card">
+   <div class="warnBox" style="padding:14px;margin-bottom:14px"><b style="color:var(--warn)">⚠ ${T('trial')}</b><br><span style="color:var(--muted);font-size:12px">ยังไม่ได้ติดตั้ง License · ระบบจำกัดที่ ${lic.max_stations} โต๊ะ · ติดต่อผู้จำหน่ายเพื่อซื้อ License</span></div>
+   <h2>${T('install')}</h2>
+   <textarea id="lkey" rows="4" placeholder="${T('installPh')}" style="width:100%;font-family:var(--mono);font-size:11px;padding:10px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);resize:vertical"></textarea>
+   <div style="margin-top:10px;display:flex;gap:8px"><button class="btn pri" id="act">${T('installBtn')}</button></div>
+   <div class="infoBox" style="margin-top:14px"><b>วิธีขอ License Key</b><br>1. ติดต่อผู้จำหน่าย (ABSS Co., Ltd.) ระบุจำนวนสถานีที่ต้องการ<br>2. ผู้จำหน่ายใช้ License Generator สร้าง key → ส่งให้ลูกค้า<br>3. ลูกค้านำ key มาวางที่ช่องด้านบน → กดติดตั้ง · <br>สำหรับทดสอบ: เปิด <a href="license-gen.html" target="_blank" style="color:var(--acc);font-weight:600">License Generator</a> สร้าง demo key</div>
+  </div>`}
+  <div class="card scroll"><h2>${T('stationList')}</h2>
+   <table class="tbl"><thead><tr><th>${t('stations.col.code')}</th><th>${t('stations.col.name')}</th><th>License</th></tr></thead><tbody>
+   ${stns.map(s=>`<tr><td class="mono"><b>${esc(s.code)}</b></td><td>${esc(s.name)}</td><td>${s.licensed?pill(t('status.licensed'),'ok'):pill(t('status.unlicensed'),'err')}</td></tr>`).join('')}
+   </tbody></table>
+  </div>`;
+ const doActivate=guard(async()=>{const key=$('#lkey').value.trim();if(!key)return toast('กรุณาวาง License Key');
+  await api('/license/activate',{method:'POST',json:{key}});toast('ติดตั้ง License สำเร็จ');go('license')});
+ if($('#act'))$('#act').onclick=doActivate;
+ if($('#showInstall'))$('#showInstall').onclick=()=>$('#installForm').hidden=!$('#installForm').hidden;
+ if($('#deact'))$('#deact').onclick=()=>modal(`<h2>${T('deactBtn')}?</h2><div class="note">${T('deactConfirm')}</div><div class="head"><button class="btn" data-close>${B('cancel')}</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">${T('deactBtn')}</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/license/deactivate',{method:'POST'});$('#modal').hidden=true;toast('ยกเลิก License แล้ว');go('license')}));
+};
+
+/* ---- Full i18n overrides for the remaining V functions ---- */
+
+V.search=async()=>{
+ const T=k=>t('search.'+k);
+ const[st,us]=await Promise.all([api('/stations'),api('/users')]);
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${T('title')}</h1></div></div>
+ <div class="filters f"><input type="search" id="q" placeholder="${T('ph')}" style="flex:1;min-width:200px">
+  <input type="date" id="d1" title="${T('from')}"><input type="date" id="d2" title="${T('to')}">
+  <select id="fs"><option value="">${T('allStations')}</option>${st.map(s=>`<option value="${s.id}">${esc(s.code)}</option>`).join('')}</select>
+  <select id="fu"><option value="">${T('allUsers')}</option>${us.map(u=>`<option value="${u.id}">${esc(u.full_name||u.username)}</option>`).join('')}</select></div>
+ <div class="card scroll"><table class="tbl"><thead><tr><th>${T('col.order')}</th><th>${T('col.part')}</th><th>${T('col.start')}</th><th>${T('col.dur')}</th><th>${T('col.station')}</th><th>${T('col.user')}</th><th>${T('col.status')}</th></tr></thead><tbody id="rows"></tbody></table><div class="note" id="cnt" style="margin-top:8px"></div></div>`;
+ let dt;const draw=guard(async()=>{const p=new URLSearchParams();[['q','order_code'],['d1','date_from'],['d2','date_to'],['fs','station_id'],['fu','user_id']].forEach(([i,k])=>{const v=$('#'+i).value;if(v)p.set(k,v)});p.set('limit','50');
+  const r=await api('/recordings?'+p);$('#cnt').textContent=`${T('found')} ${r.total} ${T('clips')}`+(r.total>r.items.length?` (${t('status.showing')} ${r.items.length} ${T('latest')})`:'');
+  $('#rows').innerHTML=r.items.length?r.items.map(x=>`<tr class="row" data-id="${x.id}" tabindex="0"><td class="mono"><b>${esc(x.order_code)}</b></td><td>${x.part>1?pill(T('col.part')+' '+x.part,'warn'):'1'}</td><td class="mono">${fdt(x.started_at)}</td><td class="mono">${dur(x.duration_s)}</td><td>${esc(x.station_code)}</td><td>${esc(x.user_name||'—')}</td><td>${x.tier==='archive'?pill(t('status.archive'),'mut'):pill(t('status.readyToWatch'),'ok')} ${x.legal_hold?pill(t('status.hold'),'err'):''}</td></tr>`).join(''):`<tr><td colspan="7" class="empty">${T('empty')}</td></tr>`;
+  document.querySelectorAll('#rows tr.row').forEach(tr=>{const o=()=>go('watch',tr.dataset.id);tr.onclick=o;tr.onkeydown=e=>{if(e.key==='Enter')o()}})});
+ ['q','d1','d2','fs','fu'].forEach(i=>$('#'+i).oninput=()=>{clearTimeout(dt);dt=setTimeout(draw,250)});draw();
+};
+
+V.watch=async id=>{
+ const W=k=>t('watch.'+k),B=k=>t('btn.'+k);
+ const[r,m]=await Promise.all([api('/recordings/'+id),api('/recordings/'+id+'/media-url')]);
+ $('#main').innerHTML=`<div class="head"><button class="btn" id="back">${W('back')}</button><h1 class="mono">${esc(r.order_code)}${r.part>1?' · '+W('part')+' '+r.part:''}</h1></div>
+ <div class="player"><div class="card"><video id="v" controls playsinline preload="metadata" src="${m.url}"><track id="trk" kind="subtitles" srclang="th" label="OSD" src="${m.vtt||m.url+'/osd.vtt'}"></video>
+ <div class="ctl" id="sp"><span class="note">${W('speed')}</span>${[.5,1,1.5,2,4].map(v=>`<button class="btn" data-v="${v}">${v}×</button>`).join('')}<label style="margin-left:auto" class="note"><input type="checkbox" id="vtt"> ${W('showVtt')}</label></div>
+ <p class="note">${W('notice')}</p></div>
+ <div class="card"><h2>${W('details')}</h2><dl class="kv"><dt>${W('order')}</dt><dd class="mono">${esc(r.order_code)}</dd><dt>${W('station')}</dt><dd>${esc(r.station_code)} · ${esc(r.station_name)}</dd><dt>${W('user')}</dt><dd>${esc(r.user_name||'—')}</dd><dt>${W('startAt')}</dt><dd class="mono">${fdt(r.started_at)}</dd><dt>${W('duration')}</dt><dd class="mono">${dur(r.duration_s)} · ${mb(r.size_bytes)}</dd><dt>${W('stopReason')}</dt><dd>${esc(r.stop_reason)}</dd><dt>${W('tier')}</dt><dd>${r.tier==='archive'?t('status.archive'):'Hot'}</dd><dt>${W('status')}</dt><dd>${r.legal_hold?pill(W('legalHold'),'err'):pill(W('normal'),'ok')}</dd></dl>
+ <div class="ctl" style="margin-top:14px"><button class="btn pri" id="share">${B('share')}</button><a class="btn" href="${m.url}" download="${esc(r.order_code)}.mp4" style="text-decoration:none;color:inherit">${B('download')}</a><button class="btn" id="hold">${r.legal_hold?W('unsetHold'):W('setHold')}</button><button class="btn" id="del" style="color:var(--err)">${W('deleteBtn')}</button></div></div></div>`;
+ const v=$('#v');v.textTracks[0].mode='hidden';$('#vtt').onchange=e=>v.textTracks[0].mode=e.target.checked?'showing':'hidden';
+ document.querySelectorAll('#sp [data-v]').forEach(b=>b.onclick=()=>v.playbackRate=+b.dataset.v);
+ const key=e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target.type!=='checkbox')return;if(e.key===' '){e.preventDefault();v.paused?v.play():v.pause()}if(e.key==='ArrowRight')v.currentTime+=5;if(e.key==='ArrowLeft')v.currentTime-=5};
+ addEventListener('keydown',key);cleanup=()=>removeEventListener('keydown',key);
+ $('#back').onclick=()=>go('search');
+ $('#hold').onclick=guard(async()=>{await api(`/recordings/${id}/hold?hold=${!r.legal_hold}`,{method:'POST'});toast(r.legal_hold?W('holdUnset'):W('holdSet'));go('watch',id)});
+ $('#del').onclick=()=>modal(`<h2>${W('deleteConfirm')}</h2><div class="note">${W('deleteNote')}</div><div class="head"><button class="btn" data-close>${B('cancel')}</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">${W('deleteYes')}</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/recordings/'+id,{method:'DELETE'});$('#modal').hidden=true;toast(W('deletedToast'));go('search')}));
+ $('#share').onclick=()=>modal(`<h2>${W('shareTitle')}</h2><div class="f" style="display:grid;gap:10px"><label>${W('shareExpire')} <select id="sd"><option value="1">1 ${W('day')}</option><option value="7" selected>7 ${W('day')}</option><option value="30">30 ${W('day')}</option></select></label><label><input type="checkbox" id="sh" checked> ${W('shareHideNames')}</label></div><div id="so"></div><div class="head"><button class="btn" data-close>${B('close')}</button><button class="btn pri" id="mk">${W('shareBtn')}</button></div>`,()=>$('#mk').onclick=guard(async()=>{const x=await api(`/recordings/${id}/share`,{method:'POST',json:{days:+$('#sd').value,hide_names:$('#sh').checked}});const link=location.origin+'/s/'+x.url.split('/').pop();$('#so').innerHTML=`<code id="lk">${esc(link)}</code><div class="ctl"><button class="btn" id="cp">${B('copy')}</button></div>`;$('#cp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link).then(()=>toast(W('copied')),()=>toast(W('copyManual')))}}));
+};
+
+V.storage=async()=>{
+ const S=k=>t('storage.'+k),B=k=>t('btn.'+k);
+ const r=await api('/settings/retention');const P={...r.policy};const T=r.tiers;
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${S('title')}</h1></div></div>
+ <div class="kpis"><div class="card kpi"><div class="n">${(T.hot||{clips:0}).clips}</div><div class="l">${S('hotLabel')} · ${(T.hot||{gb:0}).gb} GB · ${S('free')} ${r.disk.hot.free_gb??'—'} GB</div></div><div class="card kpi"><div class="n">${(T.archive||{clips:0}).clips}</div><div class="l">${S('archiveLabel')} · ${(T.archive||{gb:0}).gb} GB · ${S('free')} ${r.disk.archive.free_gb??'—'} GB</div></div></div>
+ <div class="card f" style="display:grid;gap:14px"><label><input type="checkbox" id="on" ${P.enabled?'checked':''}> ${S('enable')}</label>
+ <div class="filters"><label>${S('hotDays')} <input type="number" id="hot" min="1" value="${P.hot_days}" style="width:90px"> ${S('days')}</label><label>${S('archiveDays')} <input type="number" id="tot" min="${r.min_total_days}" value="${P.total_days}" style="width:90px"> ${S('days')}</label></div>
+ <div id="tl"></div><div id="msg"></div><div class="head"><span class="note">${S('legalFooter')}</span><span><button class="btn" id="dry">${S('dryRun')}</button> <button class="btn pri" id="save">${S('saveBtn')}</button> <button class="btn" id="run" style="color:var(--err)">${S('runNow')}</button></span></div></div>`;
+ const read=()=>({enabled:$('#on').checked,hot_days:+$('#hot').value,total_days:+$('#tot').value});
+ const draw=()=>{const p=read(),bad=p.total_days<r.min_total_days?t('storage.errMin',{n:r.min_total_days}):p.hot_days<1?S('errHot'):p.hot_days>p.total_days?S('errMax'):'';
+  $('#msg').innerHTML=bad?pill(bad,'err'):'';['save','dry','run'].forEach(i=>$('#'+i).disabled=!!bad);
+  $('#tl').innerHTML=bad?'':`<div class="tl"><div style="flex:${p.hot_days};background:var(--acc);color:var(--acc-fg)">Hot ${p.hot_days} ${S('days')}</div>${p.total_days>p.hot_days?`<div style="flex:${p.total_days-p.hot_days};background:var(--warnbg);color:var(--warn)">${S('archiveStatus')} ${p.total_days-p.hot_days} ${S('days')}</div>`:''}<div style="flex:.35;background:var(--errbg);color:var(--err)">${S('delLabel')}</div></div>`};
+ ['on','hot','tot'].forEach(i=>$('#'+i).oninput=draw);draw();
+ const show=x=>$('#msg').innerHTML=pill(`${x.dry_run?S('dryResult'):S('result')}: ${S('archived')} ${x.archived} (${(x.archived_bytes/1e9).toFixed(2)} GB) · ${S('deleted')} ${x.deleted} (${(x.deleted_bytes/1e9).toFixed(2)} GB)${x.held_past_limit?' · '+S('holdCount')+' '+x.held_past_limit:''}${x.skipped?' · '+S('skipped')+' '+x.skipped:''}`,'warn');
+ $('#save').onclick=guard(async()=>{const x=await api('/settings/retention',{method:'PUT',json:read()});toast(S('savedToast'));show(x.preview)});
+ $('#dry').onclick=guard(async()=>{await api('/settings/retention',{method:'PUT',json:read()});show(await api('/retention/run?dry_run=true',{method:'POST'}))});
+ $('#run').onclick=()=>modal(`<h2>${S('runNowTitle')}</h2><div class="note">${S('runNowNote')}</div><div class="head"><button class="btn" data-close>${B('cancel')}</button><button class="btn pri" id="ok" style="background:var(--err);border-color:var(--err);color:#fff">${S('runYes')}</button></div>`,()=>$('#ok').onclick=guard(async()=>{await api('/settings/retention',{method:'PUT',json:read()});const x=await api('/retention/run?dry_run=false',{method:'POST'});$('#modal').hidden=true;show(x)}));
+};
+
+V.audit=async()=>{
+ const A=k=>t('audit.'+k);
+ const a=await api('/audit?limit=200');
+ const N=TR[LANG].audit.actions||{};
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>${A('title')}</h1></div></div><div class="card scroll"><table class="tbl"><thead><tr><th>${A('col.time')}</th><th>${A('col.action')}</th><th>${A('col.detail')}</th></tr></thead><tbody>${a.map(x=>`<tr><td class="mono">${fdt(x.at)}</td><td>${esc(N[x.action]||x.action)}</td><td class="mono note">${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>`;
+};
+
+/* ---- Record (packer): operator view of their own station ---- */
+V.record=async()=>{
+ if(!me||me.role!=='packer'){go('dash');return}
+ const st=await api('/stations');
+ const myStation=st.find(x=>x.id===me.station_id);
+ if(!myStation){$('#main').innerHTML=`<div class="pageHead"><div><h1>บันทึกวิดีโอ</h1></div></div><div class="card empty">ไม่พบโต๊ะที่ได้รับมอบหมาย · ติดต่อผู้ดูแลระบบ</div>`;return}
+ // Pull today's clips for this station
+ const r=await api(`/recordings?station_id=${myStation.id}&limit=20`);
+ const today=new Date().toISOString().slice(0,10);
+ const todayClips=r.items.filter(x=>x.started_at.slice(0,10)===today);
+ const totalToday=todayClips.length;
+ const totalMinToday=Math.round(todayClips.reduce((a,x)=>a+(x.duration_s||0),0)/60);
+
+ const camOk=myStation.status.camera_ok!==false;
+ const isRec=myStation.status.state==='REC';
+ const curOrder=myStation.status.current_order;
+
+ $('#main').innerHTML=`<div class="pageHead"><div><h1>บันทึกวิดีโอ · ${esc(myStation.code)}</h1><div class="sub">${esc(myStation.name)} · สวัสดี ${esc(me.full_name||me.username)} · badge <b>${esc(me.badge_code||'—')}</b></div></div></div>
+ <div class="recGrid" style="display:grid;grid-template-columns:1.6fr 1fr;gap:16px;align-items:start">
+  <div class="card" style="padding:0;overflow:hidden">
+   <div style="position:relative;background:#000;aspect-ratio:16/9">
+    <video id="recPrev" src="sample.mp4" ${isRec?'autoplay muted loop':''} style="width:100%;height:100%;object-fit:cover;background:#000" poster=""></video>
+    <div style="position:absolute;top:12px;left:12px;display:flex;gap:8px">
+     ${isRec?`<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,.95);color:#fff;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700"><span style="width:8px;height:8px;background:#fff;border-radius:50%;animation:pulse 1.2s infinite"></span>REC · ${esc(curOrder||'—')}</span>`:`<span style="background:rgba(100,116,139,.9);color:#fff;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700">IDLE · รอสแกนออเดอร์</span>`}
+     ${camOk?'':'<span style="background:rgba(239,68,68,.95);color:#fff;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700">⚠ กล้องหลุด</span>'}
+    </div>
+    <div style="position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.6);color:#fff;padding:4px 10px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px" id="osdStamp">${esc(myStation.code)} · <span id="clock">—</span></div>
+   </div>
+   <style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
+   <div style="padding:14px 16px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <label class="ff" style="flex:1;min-width:200px"><span>สแกน / พิมพ์เลขออเดอร์</span><input id="ordIn" placeholder="เช่น SO-4123" ${isRec?'disabled':''} style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px"></label>
+    ${isRec
+      ?`<button class="btn pri" id="btnStop" style="background:var(--err);border-color:var(--err);color:#fff;min-width:140px">■ หยุดบันทึก</button>`
+      :`<button class="btn pri" id="btnStart" style="min-width:140px">● เริ่มบันทึก</button>`}
+   </div>
+  </div>
+
+  <div style="display:grid;gap:14px">
+   <div class="card">
+    <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px">สถานะโต๊ะ</div>
+    <dl class="kv"><dt>โต๊ะ</dt><dd class="mono"><b>${esc(myStation.code)}</b></dd>
+     <dt>สถานะ</dt><dd>${myStation.online?pill('ออนไลน์','ok'):pill('ออฟไลน์','err')} ${camOk?pill('กล้องปกติ','ok'):pill('กล้องหลุด','err')}</dd>
+     <dt>ดิสก์ว่าง</dt><dd class="mono">${myStation.status.disk_free_gb??'—'} GB</dd>
+     <dt>คิวอัปโหลด</dt><dd class="mono">${myStation.status.queue_len||0} ไฟล์</dd>
+     <dt>เวอร์ชัน</dt><dd class="mono">${esc(myStation.status.version||'—')}</dd>
+    </dl>
+   </div>
+   <div class="kpis"><div class="card kpi"><div class="n">${totalToday}</div><div class="l">คลิปวันนี้</div></div><div class="card kpi"><div class="n">${totalMinToday}</div><div class="l">นาทีรวมวันนี้</div></div></div>
+  </div>
+ </div>
+
+ <div class="card" style="margin-top:16px">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><h2 style="font-size:16px;margin:0">คลิปล่าสุดของโต๊ะนี้</h2><span class="note">แสดง ${r.items.length} / ${r.total} ทั้งหมด</span></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th>ออเดอร์</th><th>เวลาเริ่ม</th><th>ความยาว</th><th>สถานะ</th></tr></thead><tbody>${r.items.length?r.items.slice(0,10).map(x=>`<tr class="row" data-id="${x.id}" tabindex="0"><td class="mono"><b>${esc(x.order_code)}</b>${x.part>1?' <span class="note">· ส่วน '+x.part+'</span>':''}</td><td class="mono">${fdt(x.started_at)}</td><td class="mono">${dur(x.duration_s)}</td><td>${x.tier==='archive'?pill('archive','mut'):pill('พร้อมดู','ok')}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีคลิปในโต๊ะนี้</td></tr>'}</tbody></table></div>
+ </div>`;
+
+ // Live clock in OSD overlay
+ const pad=n=>String(n).padStart(2,'0');
+ const tick=()=>{const d=new Date();const el=document.querySelector('#clock');if(el)el.textContent=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+ tick();const ti=setInterval(tick,1000);
+ cleanup=()=>clearInterval(ti);
+
+ // Row click → open the clip
+ document.querySelectorAll('tr.row[data-id]').forEach(tr=>{const o=()=>go('watch',tr.dataset.id);tr.onclick=o;tr.onkeydown=e=>{if(e.key==='Enter')o()}});
+
+ // Start / stop (demo: calls an endpoint if present, otherwise just toasts and re-renders)
+ if($('#btnStart')){$('#btnStart').onclick=guard(async()=>{
+   const ord=($('#ordIn').value||'').trim();
+   if(!ord){toast('กรุณาสแกน / พิมพ์เลขออเดอร์ก่อน');$('#ordIn').focus();return}
+   try{await api('/stations/'+myStation.id+'/start',{method:'POST',json:{order:ord}})}catch(e){}
+   toast('เริ่มบันทึก '+ord+' แล้ว');go('record');
+ })}
+ if($('#btnStop')){$('#btnStop').onclick=guard(async()=>{
+   try{await api('/stations/'+myStation.id+'/stop',{method:'POST'})}catch(e){}
+   toast('หยุดบันทึกแล้ว · กำลังอัปโหลด…');go('record');
+ })}
+};
+
+/* make sure FAB is cleaned up when navigating away from stations/users */
+const _origGo=go;go=function(p,arg){
+ // Guard: redirect to a safe landing if page not allowed for current role
+ if(me){
+   const allowed=new Set();Object.values(PGRP_FOR(me.role)).forEach(ks=>ks.forEach(k=>allowed.add(k)));allowed.add('watch');
+   if(!allowed.has(p)){p=me.role==='packer'?'record':'dash'}
+ }
+ if(p!=='stations'&&p!=='users')removeAddFab();
+ _origGo(p,arg);
+};
+
+/* ============================================================
+   Login / Register / Forgot-password (overrides plain loginView)
+   - Login: direct email+password (no OTP)
+   - Register: email+name+password → OTP → create account
+   - Forgot: email → OTP + new password → auto-login
+============================================================ */
+let _loginStep=1,_loginAction='login',_loginEmail='',_loginPwd='',_loginName='',_loginOtpExp=0,_demoOtp='',_demoBody='',_demoSubject='',_otpIv=null,_emailSent=false;
+
+const _isEmailConfigured=()=>{try{const c=JSON.parse(localStorage.getItem('vp_email_cfg')||'null');return!!(c&&c.enabled&&c.service_id&&c.template_id&&c.public_key)}catch(e){return false}};
+async function _trySendRealEmail(toEmail,toName,otpCode,subject,body){
+ let cfg=null;try{cfg=JSON.parse(localStorage.getItem('vp_email_cfg')||'null')}catch(e){}
+ if(!cfg||!cfg.enabled||!cfg.service_id||!cfg.template_id||!cfg.public_key)return false;
+ if(typeof emailjs==='undefined')return false;
+ try{await emailjs.send(cfg.service_id,cfg.template_id,{to_email:toEmail,to_name:toName||toEmail,otp_code:otpCode,subject:subject||'OTP · Video Packing',message:body||`รหัสยืนยันของคุณคือ ${otpCode}`},{publicKey:cfg.public_key});return true}
+ catch(e){console.warn('EmailJS send failed:',e);return false}
+}
+const _demoBanner=()=>_isEmailConfigured()?`<div class="emailSent" style="font-size:12px;padding:10px 12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:0 0 16px"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/></svg><div><b>พร้อมส่งอีเมลจริง</b>ระบบ EmailJS ถูกตั้งค่าแล้ว · OTP จะส่งไปที่กล่องจดหมายของคุณ</div></div>`:`<div class="warnBox" style="font-size:12px;padding:10px 12px;line-height:1.55"><b style="color:var(--warn)">⚠ โหมดเดโม · ยังไม่ส่งอีเมลจริง</b><br>ระบบนี้เป็น Client-only demo · OTP จะแสดงบนหน้าจอนี้แทนการส่งไปอีเมล<br><span style="color:var(--muted);font-size:11px">วิธีเปิดส่งจริง: Login เป็น admin → เมนู <b>"ตั้งค่า"</b> → <b>"อีเมล OTP (EmailJS)"</b> → ทำตามขั้นตอน</span></div>`;
+const _loginBrand=()=>`<div class="brand" style="display:flex;align-items:center;justify-content:center;gap:10px"><span class="logo" style="width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#4f46e5);display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px">VP</span><b style="font-size:17px;letter-spacing:-.02em">Video Packing</b></div>`;
+const _mailIcn=`<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 7L2 7"/></svg>`;
+const _sentIcn=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>`;
+const _mailOrSent=()=>{const h=esc(_demoBody).replace(/(\d{6})/,'<b class="mailOtp">$1</b>');
+ if(_emailSent)return `<div class="emailSent">${_sentIcn}<div><b>ส่งรหัสยืนยันแล้ว</b>ส่งไปที่กล่องจดหมายของ <b>${esc(_loginEmail)}</b> กรุณาเช็คอีเมลของคุณ<small>ถ้าไม่เจอในกล่องขาเข้า ลองดูในโฟลเดอร์ Spam / Junk · รหัสหมดอายุใน 5 นาที</small></div></div>`;
+ if(_demoOtp)return `<div class="mailPreview"><div class="mailHd">${_mailIcn}จำลองกล่องอีเมล · เดโม (ยังไม่ได้ตั้งค่า EmailJS ใน Settings)</div><div class="mailMeta"><b>From</b>Video Packing &lt;no-reply@abss.co.th&gt;<br><b>To</b>${esc(_loginEmail)}<br><b>Subject</b>${esc(_demoSubject)}</div><div class="mailBody">${h}</div></div>`;
+ return ''};
+const _startCountdown=()=>{const upd=()=>{const el=$('#otpCd');if(!el)return false;const left=Math.max(0,Math.floor((_loginOtpExp-Date.now())/1000));const m=Math.floor(left/60),s=left%60;el.textContent=left>0?`หมดอายุใน ${m}:${String(s).padStart(2,'0')}`:'รหัสหมดอายุแล้ว · กรุณาส่งรหัสใหม่';el.classList.toggle('expired',left===0);return true};
+ upd();_otpIv=setInterval(()=>{if(!upd()){clearInterval(_otpIv);_otpIv=null}},1000)};
+const _applyOtpInput=(el)=>{el.oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6)};setTimeout(()=>el&&el.focus(),50)};
+const _goto=(action,step=1)=>{if(_otpIv){clearInterval(_otpIv);_otpIv=null}_loginAction=action;_loginStep=step;loginView()};
+const _afterLogin=(d)=>{tok=d.access_token;me=d.user;try{sessionStorage.setItem('vp_tok',tok);sessionStorage.setItem('vp_me',JSON.stringify(me))}catch(e){}applyRoleClass();if(_otpIv){clearInterval(_otpIv);_otpIv=null}removeAddFab();_loginStep=1;_loginAction='login';_demoOtp='';_demoBody='';_loginPwd='';_loginName='';_emailSent=false;page=me.role==='packer'?'record':'dash';shell()};
+
+loginView=function(){
+ if(_otpIv){clearInterval(_otpIv);_otpIv=null}
+ if(_loginAction==='login')return _renderLogin();
+ if(_loginAction==='register')return _loginStep===1?_renderRegister():_renderRegisterOtp();
+ if(_loginAction==='forgot')return _loginStep===1?_renderForgot():_renderResetPassword();
+ _renderLogin();
+};
+
+function _renderLogin(){
+ removeAddFab();  // clean up any stale FAB from a previous session (Users/Stations)
+ // random-ish names defeat password managers that would overwrite the demo values
+ const rid=Date.now().toString(36);
+ $('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px" autocomplete="off">${_loginBrand()}<h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">เข้าสู่ระบบ</h1><p class="note" style="text-align:center;margin:-6px 0 2px">ใส่อีเมล+รหัสผ่านของคุณ · หรือกดปุ่มเขียวด้านล่างเพื่อใช้ <b>Admin เดโม</b> ทันที</p>
+  <input id="e" name="vpe_${rid}" type="text" placeholder="อีเมล" autocomplete="off" data-lpignore="true" data-form-type="other">
+  <input id="p" name="vpp_${rid}" type="password" placeholder="รหัสผ่าน" autocomplete="new-password" data-lpignore="true" data-form-type="other">
+  <button class="btn pri" type="submit" style="padding:11px;font-size:14px">เข้าสู่ระบบ</button>
+  <button type="button" id="demoAdmin" class="btn" style="padding:11px;font-size:14px;background:var(--okbg);color:var(--ok);border-color:var(--ok);font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+   เข้าใช้งานด้วย Admin เดโม (คลิกเดียว)
+  </button>
+  <button type="button" id="demoPacker" class="btn" style="padding:10px;font-size:13px;background:var(--acc-soft);color:var(--acc);border-color:var(--acc);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+   เข้าใช้งานเป็น พนักงานแพ็ก (โต๊ะ PK-01)
+  </button>
+  <div class="loginHint" style="font-size:11.5px">
+   <div style="color:var(--muted);font-weight:600;font-size:11px;margin-bottom:4px">หรือกรอกเองด้วย admin เริ่มต้น</div>
+   <div><b>อีเมล</b><code>admin@abss.co.th</code></div>
+   <div><b>รหัสผ่าน</b><code>admin123</code></div>
+   <div style="padding-top:6px;border-top:1px dashed var(--line);color:var(--muted2);font-size:11px;line-height:1.5">ผู้ใช้อื่น: กด <b style="color:var(--acc)">สมัครสมาชิกใหม่</b> ด้านล่าง · ลืมรหัสผ่าน: กด <b>"ลืมรหัสผ่าน?"</b></div>
+   <div style="padding-top:6px;border-top:1px dashed var(--line);color:${_isEmailConfigured()?'var(--ok)':'var(--warn)'};font-size:11px;font-weight:600">${_isEmailConfigured()?'✓ EmailJS พร้อม · OTP ส่งจริงไปอีเมล':'⚠ Demo mode · OTP ไม่ส่งจริง (ตั้ง EmailJS ใน Settings หลัง login)'}</div>
+  </div>
+  <div class="note" id="le"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;margin-top:4px;padding-top:8px;border-top:1px dashed var(--line)">
+   <a href="#" id="toForgot" style="color:var(--muted);text-decoration:none">ลืมรหัสผ่าน?</a>
+   <span style="color:var(--muted)">ยังไม่มีบัญชี? <a href="#" id="toRegister" style="color:var(--acc);text-decoration:none;font-weight:600">สมัครสมาชิกใหม่</a></span>
+  </div>
+ </form>`;
+ const doLogin=async(email,pwd)=>{const btn=$('#lf button[type=submit]');btn.disabled=true;$('#le').textContent='';
+  try{if(!email)throw new Error('กรุณาใส่อีเมล');if(!pwd)throw new Error('กรุณาใส่รหัสผ่าน');
+   const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:pwd})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'เข้าสู่ระบบไม่สำเร็จ');
+   _afterLogin(d);
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+ $('#toForgot').onclick=e=>{e.preventDefault();_goto('forgot')};
+ $('#toRegister').onclick=e=>{e.preventDefault();_goto('register')};
+ $('#demoAdmin').onclick=()=>doLogin('admin@abss.co.th','admin123');
+ $('#demoPacker').onclick=()=>doLogin('somchai@abss.co.th','packer123');
+ $('#lf').onsubmit=async e=>{e.preventDefault();await doLogin($('#e').value.trim(),$('#p').value)};
+}
+
+function _renderRegister(){
+ removeAddFab();
+ $('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px">${_loginBrand()}<h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">สมัครสมาชิกใหม่</h1><p class="note" style="text-align:center;margin:-6px 0 2px">สร้างบัญชีใหม่ · สิทธิ์เริ่มต้น "หัวหน้า / CS" · admin เปลี่ยนสิทธิ์ได้ภายหลัง</p>
+  ${_demoBanner()}
+  <input id="e" type="email" placeholder="อีเมล (ใช้ login และรับ OTP ยืนยัน)" autocomplete="email">
+  <input id="n" placeholder="ชื่อ-นามสกุล" autocomplete="name">
+  <input id="p" type="password" placeholder="รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)" autocomplete="new-password">
+  <button class="btn pri" type="submit">สมัครสมาชิก · ส่ง OTP ไปอีเมล →</button>
+  <div class="note" id="le"></div>
+  <div style="text-align:center;font-size:12.5px;color:var(--muted);margin-top:4px;padding-top:8px;border-top:1px dashed var(--line)">มีบัญชีอยู่แล้ว? <a href="#" id="toLogin" style="color:var(--acc);text-decoration:none;font-weight:600">เข้าสู่ระบบ</a></div>
+ </form>`;
+ $('#toLogin').onclick=e=>{e.preventDefault();_goto('login')};
+ $('#lf').onsubmit=async e=>{e.preventDefault();const btn=$('#lf button[type=submit]');btn.disabled=true;
+  const email=$('#e').value.trim(),pwd=$('#p').value,name=$('#n').value.trim();
+  try{const r=await fetch('/api/auth/register-otp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:pwd,full_name:name})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _loginEmail=d.email||email;_loginPwd=pwd;_loginName=name;_loginOtpExp=Date.now()+(d.expires_in_s||300)*1000;_demoOtp=d.demo_otp||'';_demoSubject=d.demo_subject||'';_demoBody=d.demo_body||'';_emailSent=false;
+   if(_demoOtp){const sent=await _trySendRealEmail(_loginEmail,_loginName,_demoOtp,_demoSubject,_demoBody);if(sent){_emailSent=true;_demoOtp='';_demoBody=''}}
+   _loginStep=2;loginView();
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+}
+
+function _renderRegisterOtp(){
+ $('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px;max-width:440px">${_loginBrand()}<h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">ยืนยันการสมัครสมาชิก</h1>
+  <p class="note" style="text-align:center;margin:-6px 0 0">ส่งรหัส 6 หลักไปที่ <b class="mono">${esc(_loginEmail)}</b></p>
+  <div class="otpCountdown" id="otpCd">หมดอายุใน —:—</div>
+  <input id="o" class="otpInput" placeholder="______" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+  <button class="btn pri" type="submit">ยืนยันและสร้างบัญชี</button>
+  <div style="display:flex;gap:10px;justify-content:center"><button type="button" class="btn ghost" id="resendBtn">↻ ส่งรหัสใหม่</button><button type="button" class="btn ghost" id="backBtn">← กลับ</button></div>
+  ${_mailOrSent()}
+  <div class="note" id="le"></div></form>`;
+ const otp=$('#o');_applyOtpInput(otp);
+ otp.addEventListener('input',e=>{if(e.target.value.length===6)setTimeout(()=>$('#lf').requestSubmit(),100)});
+ _startCountdown();
+ $('#lf').onsubmit=async e=>{e.preventDefault();const btn=$('#lf button[type=submit]');btn.disabled=true;
+  try{const r=await fetch('/api/auth/register-verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:_loginEmail,otp:otp.value})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _afterLogin(d);setTimeout(()=>toast('ยินดีต้อนรับสู่ Video Packing · สิทธิ์เริ่มต้น "หัวหน้า / CS"'),300);
+  }catch(er){$('#le').textContent=er.message;otp.value='';otp.focus();btn.disabled=false}};
+ $('#resendBtn').onclick=async()=>{const btn=$('#resendBtn');btn.disabled=true;
+  try{const r=await fetch('/api/auth/register-otp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:_loginEmail,password:_loginPwd,full_name:_loginName})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _loginOtpExp=Date.now()+(d.expires_in_s||300)*1000;_demoOtp=d.demo_otp||'';_demoBody=d.demo_body||'';_emailSent=false;
+   if(_demoOtp){const sent=await _trySendRealEmail(_loginEmail,_loginName,_demoOtp,_demoSubject,_demoBody);if(sent){_emailSent=true;_demoOtp='';_demoBody=''}}
+   loginView();toast('ส่งรหัสใหม่แล้ว');
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+ $('#backBtn').onclick=()=>_goto('register',1);
+}
+
+function _renderForgot(){
+ removeAddFab();
+ $('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px">${_loginBrand()}<h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">ลืมรหัสผ่าน?</h1><p class="note" style="text-align:center;margin:-6px 0 2px">ใส่อีเมลที่ลงทะเบียน · ระบบจะส่งรหัสยืนยัน 6 หลักให้ตั้งรหัสผ่านใหม่</p>
+  ${_demoBanner()}
+  <input id="e" type="email" placeholder="อีเมล" autocomplete="email">
+  <button class="btn pri" type="submit">ส่งรหัสยืนยันไปที่อีเมล →</button>
+  <div class="note" id="le"></div>
+  <div style="text-align:center;font-size:12.5px;color:var(--muted);margin-top:4px;padding-top:8px;border-top:1px dashed var(--line)">จำรหัสผ่านได้แล้ว? <a href="#" id="toLogin" style="color:var(--acc);text-decoration:none;font-weight:600">เข้าสู่ระบบ</a></div>
+ </form>`;
+ $('#toLogin').onclick=e=>{e.preventDefault();_goto('login')};
+ $('#lf').onsubmit=async e=>{e.preventDefault();const btn=$('#lf button[type=submit]');btn.disabled=true;
+  try{const email=$('#e').value.trim();
+   const r=await fetch('/api/auth/forgot-password-otp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _loginEmail=d.email||email;_loginOtpExp=Date.now()+(d.expires_in_s||300)*1000;_demoOtp=d.demo_otp||'';_demoSubject=d.demo_subject||'';_demoBody=d.demo_body||'';_emailSent=false;
+   if(_demoOtp){const sent=await _trySendRealEmail(_loginEmail,'',_demoOtp,_demoSubject,_demoBody);if(sent){_emailSent=true;_demoOtp='';_demoBody=''}}
+   _loginStep=2;loginView();
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+}
+
+function _renderResetPassword(){
+ $('#root').innerHTML=`<form class="loginbox" id="lf" style="gap:12px;max-width:440px">${_loginBrand()}<h1 style="font-size:16px;font-weight:600;text-align:center;margin:0">ตั้งรหัสผ่านใหม่</h1>
+  <p class="note" style="text-align:center;margin:-6px 0 0">ส่งรหัส 6 หลักไปที่ <b class="mono">${esc(_loginEmail)}</b></p>
+  <div class="otpCountdown" id="otpCd">หมดอายุใน —:—</div>
+  <input id="o" class="otpInput" placeholder="______" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+  <input id="pn" type="password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)" autocomplete="new-password">
+  <input id="pc" type="password" placeholder="ยืนยันรหัสผ่านใหม่" autocomplete="new-password">
+  <button class="btn pri" type="submit">ยืนยันและตั้งรหัสผ่านใหม่</button>
+  <div style="display:flex;gap:10px;justify-content:center"><button type="button" class="btn ghost" id="resendBtn">↻ ส่งรหัสใหม่</button><button type="button" class="btn ghost" id="backBtn">← กลับไปหน้า login</button></div>
+  ${_mailOrSent()}
+  <div class="note" id="le"></div></form>`;
+ const otp=$('#o');_applyOtpInput(otp);_startCountdown();
+ $('#lf').onsubmit=async e=>{e.preventDefault();const btn=$('#lf button[type=submit]');btn.disabled=true;
+  try{const pn=$('#pn').value,pc=$('#pc').value;
+   if(pn.length<8)throw new Error('รหัสผ่านใหม่ต้องอย่างน้อย 8 ตัวอักษร');
+   if(pn!==pc)throw new Error('รหัสผ่านใหม่ไม่ตรงกัน');
+   const r=await fetch('/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:_loginEmail,otp:otp.value,new_password:pn})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _afterLogin(d);setTimeout(()=>toast('ตั้งรหัสผ่านใหม่สำเร็จ · เข้าสู่ระบบอัตโนมัติแล้ว'),300);
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+ $('#resendBtn').onclick=async()=>{const btn=$('#resendBtn');btn.disabled=true;
+  try{const r=await fetch('/api/auth/forgot-password-otp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:_loginEmail})});
+   const d=await r.json();if(!r.ok)throw new Error(d.detail||'ไม่สำเร็จ');
+   _loginOtpExp=Date.now()+(d.expires_in_s||300)*1000;_demoOtp=d.demo_otp||'';_demoBody=d.demo_body||'';_emailSent=false;
+   if(_demoOtp){const sent=await _trySendRealEmail(_loginEmail,'',_demoOtp,_demoSubject,_demoBody);if(sent){_emailSent=true;_demoOtp='';_demoBody=''}}
+   loginView();toast('ส่งรหัสใหม่แล้ว');
+  }catch(er){$('#le').textContent=er.message;btn.disabled=false}};
+ $('#backBtn').onclick=()=>_goto('login');
+}
+
+shell();
+})();
+</script></body></html>

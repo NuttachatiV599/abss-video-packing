@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>License Generator · Video Packing</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body{padding:24px;min-height:100vh;display:grid;place-items:start center;background:var(--bg)}
+.gen{max-width:720px;width:100%;display:grid;gap:16px}
+.logo-xl{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#4f46e5);display:grid;place-items:center;color:#fff;font-weight:700;font-size:18px;box-shadow:var(--shadow)}
+.row{display:flex;align-items:center;gap:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}
+.features{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.features label{display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);font-size:12.5px;cursor:pointer}
+.features input{margin:0}
+.keyOut{padding:14px;background:var(--acc-soft);border:1px solid var(--acc);border-radius:var(--r-lg);font-family:var(--mono);font-size:12px;word-break:break-all;color:var(--fg);line-height:1.6;max-height:280px;overflow:auto}
+.vendor-banner{padding:12px 14px;background:linear-gradient(135deg,var(--acc-soft) 0%,var(--panel) 65%);border:1px solid var(--acc);border-radius:var(--r);font-size:12.5px;line-height:1.6}
+</style>
+</head><body>
+<div class="gen">
+ <div class="row">
+  <div class="logo-xl">VP</div>
+  <div>
+   <h1 style="margin:0;font-size:22px;letter-spacing:-.02em">Video Packing · License Generator</h1>
+   <div class="note">สำหรับผู้จำหน่ายเท่านั้น · สร้าง License Key ให้ลูกค้า</div>
+  </div>
+  <span style="flex:1"></span>
+  <a href="admin.html" class="btn">← ไปหน้า Admin</a>
+ </div>
+
+ <div class="vendor-banner">
+  <b style="color:var(--acc)">🔑 Master Key สำหรับเดโม:</b> <code>VP-MASTER-2026-ABSS-COLTD</code><br>
+  ใน production ต้องเก็บเป็น private key ไว้ที่ผู้จำหน่ายเท่านั้น · License key ที่สร้างจะถูกเซ็นด้วย key นี้
+ </div>
+
+ <div class="card">
+  <h2>สร้าง License Key</h2>
+  <form id="lf" class="f" style="display:grid;gap:12px">
+   <label class="ff"><span>Master Key (ยืนยันว่าคุณเป็นผู้จำหน่าย)</span><input id="master" type="password" placeholder="ใส่ Master Key" value="VP-MASTER-2026-ABSS-COLTD"></label>
+   <div class="divider"></div>
+   <div class="grid">
+    <label class="ff"><span>ชื่อลูกค้า / บริษัท</span><input id="customer" placeholder="เช่น ABSS Co., Ltd." value="ABSS Co., Ltd."></label>
+    <label class="ff"><span>Order / Invoice No.</span><input id="order" placeholder="เช่น INV-2026-001" value="INV-2026-001"></label>
+   </div>
+   <div class="grid">
+    <label class="ff"><span>จำนวนสถานี (Max Stations)</span><input id="stations" type="number" min="1" max="1000" value="20"></label>
+    <label class="ff"><span>อายุใช้งาน (วัน)</span><input id="days" type="number" min="1" max="3650" value="365"></label>
+   </div>
+   <div>
+    <label class="ff" style="margin-bottom:6px"><span>คุณสมบัติ (Features)</span></label>
+    <div class="features">
+     <label><input type="checkbox" value="basic" checked>Basic (บันทึก/เล่น/ค้นหา)</label>
+     <label><input type="checkbox" value="osd" checked>OSD Burn-in</label>
+     <label><input type="checkbox" value="share" checked>Share Link</label>
+     <label><input type="checkbox" value="archive" checked>Archive (NAS)</label>
+     <label><input type="checkbox" value="updates" checked>Auto Updates</label>
+     <label><input type="checkbox" value="audit" checked>Audit Log</label>
+     <label><input type="checkbox" value="multi_tenant">Multi-tenant</label>
+     <label><input type="checkbox" value="hd_recording">HD Recording</label>
+    </div>
+   </div>
+   <div style="display:flex;gap:8px;margin-top:6px">
+    <button type="submit" class="btn pri" style="padding:11px 24px;font-weight:600">🔐 สร้าง License Key</button>
+    <button type="button" id="preset20" class="btn">Preset: 20 โต๊ะ / 1 ปี</button>
+    <button type="button" id="preset40" class="btn">Preset: 40 โต๊ะ / 3 ปี</button>
+   </div>
+  </form>
+ </div>
+
+ <div id="result" hidden class="card">
+  <div class="emailSent" style="padding:14px;margin-bottom:14px">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;flex:0 0 18px"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+   <div><b>License Key สร้างสำเร็จ</b>คัดลอก key ด้านล่างแล้วส่งให้ลูกค้า · ลูกค้าจะนำไปวางที่เมนู "License" ของ Admin</div>
+  </div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600">License Key</div>
+  <div class="keyOut" id="keyOut"></div>
+  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+   <button class="btn pri" id="copy">📋 คัดลอก Key</button>
+   <button class="btn" id="dl">⬇ ดาวน์โหลด .lic</button>
+   <button class="btn" id="qr" title="แสดง QR Code">▢ QR</button>
+  </div>
+  <div id="qrBox" hidden style="margin-top:14px;padding:14px;background:#fff;border-radius:var(--r);display:grid;place-items:center">
+   <img id="qrImg" alt="QR" style="width:280px;height:280px">
+   <div class="note" style="margin-top:6px">ลูกค้าสแกน QR เพื่อคัดลอก key</div>
+  </div>
+  <details style="margin-top:14px">
+   <summary style="cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:500">▸ ดู payload ที่เซ็น (debug)</summary>
+   <pre id="payload" style="background:var(--panel2);padding:12px;border-radius:var(--r);font-size:11.5px;overflow:auto;margin-top:8px;border:1px solid var(--line)"></pre>
+  </details>
+ </div>
+
+ <div class="card">
+  <h2>วิธีการทำงาน (How it works)</h2>
+  <ol style="line-height:1.8;font-size:13px">
+   <li><b>ผู้จำหน่าย</b> ใช้หน้านี้สร้าง License Key โดยกำหนดจำนวนสถานี + อายุ + คุณสมบัติ · Key ถูกเซ็นด้วย Master Key (private)</li>
+   <li><b>ลูกค้า</b> ได้รับ Key → นำไปวางที่เมนู "License" ของ Admin Web → กดติดตั้ง</li>
+   <li><b>ระบบ Admin</b> ตรวจสอบลายเซ็นด้วย Master Key → ถ้าถูกต้องและยังไม่หมดอายุ → เปิดใช้งาน</li>
+   <li>ระบบ <b>จำกัดจำนวนสถานีตาม License</b> · ถ้ามี 40 โต๊ะแต่ License 20 → โต๊ะที่เกินจะถูกมาร์ค "ไม่มี License" และ server จะปฏิเสธการรับคลิป</li>
+  </ol>
+  <div class="warnBox" style="padding:12px;margin-top:10px;font-size:12px">
+   <b>⚠ สำหรับ Production:</b> ควรใช้ Ed25519 / RSA signing ที่แท้จริง · Master Key ต้องเก็บเป็น Hardware Security Module (HSM) หรือ KMS · ไม่ควรฝังใน client code (ตัวนี้เป็น demo)
+  </div>
+ </div>
+</div>
+
+<script>
+const MASTER_SECRET = 'VP-MASTER-2026-ABSS-COLTD';
+
+function licSign(json) {
+  let h = 5381; const s = json + MASTER_SECRET;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36).toUpperCase().padStart(8, '0');
+}
+function licEncode(payload) {
+  const json = JSON.stringify(payload);
+  const sig = licSign(json);
+  const b64 = btoa(unescape(encodeURIComponent(json + '||' + sig)));
+  return 'VPL-' + (b64.match(/.{1,6}/g) || []).join('-');
+}
+
+function gen() {
+  const master = document.getElementById('master').value;
+  if (master !== MASTER_SECRET) { alert('Master Key ไม่ถูกต้อง · ไม่สามารถสร้าง key ได้'); return; }
+  const customer = document.getElementById('customer').value.trim();
+  const orderNo = document.getElementById('order').value.trim();
+  const maxStations = +document.getElementById('stations').value;
+  const days = +document.getElementById('days').value;
+  if (!customer) { alert('กรุณาใส่ชื่อลูกค้า'); return; }
+  if (!maxStations || maxStations < 1) { alert('จำนวนสถานีไม่ถูกต้อง'); return; }
+  if (!days || days < 1) { alert('อายุไม่ถูกต้อง'); return; }
+  const features = Array.from(document.querySelectorAll('.features input:checked')).map(el => el.value);
+  const now = new Date();
+  const payload = {
+    issued_at: now.toISOString(),
+    customer,
+    order_no: orderNo || null,
+    max_stations: maxStations,
+    valid_until: new Date(now.getTime() + days * 86400e3).toISOString(),
+    features,
+    version: 1,
+  };
+  const key = licEncode(payload);
+  document.getElementById('keyOut').textContent = key;
+  document.getElementById('payload').textContent = JSON.stringify(payload, null, 2);
+  document.getElementById('result').hidden = false;
+  document.getElementById('qrBox').hidden = true;
+  document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('lf').onsubmit = (e) => { e.preventDefault(); gen(); };
+document.getElementById('preset20').onclick = () => {
+  document.getElementById('stations').value = 20;
+  document.getElementById('days').value = 365;
+};
+document.getElementById('preset40').onclick = () => {
+  document.getElementById('stations').value = 40;
+  document.getElementById('days').value = 1095;
+};
+document.getElementById('copy').onclick = async () => {
+  const key = document.getElementById('keyOut').textContent;
+  try { await navigator.clipboard.writeText(key); document.getElementById('copy').textContent = '✓ คัดลอกแล้ว'; setTimeout(() => document.getElementById('copy').textContent = '📋 คัดลอก Key', 2000); }
+  catch (e) { alert('คัดลอกไม่สำเร็จ · เลือก key แล้วกด Ctrl+C แทน'); }
+};
+document.getElementById('dl').onclick = () => {
+  const key = document.getElementById('keyOut').textContent;
+  const customer = document.getElementById('customer').value.trim().replace(/[^\w]/g, '_');
+  const blob = new Blob([key], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `video-packing-${customer}-${Date.now()}.lic`;
+  a.click();
+};
+document.getElementById('qr').onclick = () => {
+  const box = document.getElementById('qrBox');
+  if (box.hidden) {
+    const key = document.getElementById('keyOut').textContent;
+    document.getElementById('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=' + encodeURIComponent(key);
+    box.hidden = false;
+  } else { box.hidden = true; }
+};
+</script>
+</body></html>

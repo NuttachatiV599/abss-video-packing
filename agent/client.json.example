@@ -1,0 +1,17 @@
+{
+  "server_url": "http://backend:8000",
+  "device_token": "PASTE_TOKEN_FROM_ADMIN_WEB_HERE",
+  "station_code": "PK-01",
+  "rtsp_url": "rtsp://admin:camera_password@192.168.1.62:554/cam/realmonitor?channel=1&subtype=0",
+  "camera_username": "admin",
+  "camera_password": "camera_password",
+  "codec": "H.264",
+  "resolution": "1920x1080",
+  "fps": 15,
+  "local_buffer": "/data/buffer",
+  "heartbeat_s": 10,
+  "reconnect_s": 5,
+  "preroll_s": 4,
+  "auto_stop_s": 600,
+  "version": "1.0.0"
+}
