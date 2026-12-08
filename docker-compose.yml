@@ -17,34 +17,37 @@ services:
       retries: 20
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       VP_DB_URL: postgresql+psycopg2://vp:${POSTGRES_PASSWORD:-vp}@postgres:5432/videopacking
-      VP_SECRET_KEY: ${SECRET_KEY:-fwLn2wGTrrcozozzctY7GilkmYyU1CB3SkUiF9foMXg=}
+      VP_SECRET_KEY: ${SECRET_KEY:-change-me-to-a-long-random-string-32-plus}
       VP_STORAGE_ROOT: /data/storage
       VP_LICENSE_MASTER_SECRET: ${LICENSE_MASTER_SECRET:-VP-MASTER-2026-ABSS-COLTD}
-      VP_ADMIN_EMAIL: ${ADMIN_EMAIL:-nuttachati_v@abss.co.th}
-      VP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Geeravf@281030$}
+      VP_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@abss.co.th}
+      VP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       VP_CORS_ORIGINS: "*"
     volumes:
       - storage:/data/storage
-    expose:
-      - "8000"
-
-  web:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    depends_on:
-      - backend
     ports:
-      - "${PORT_HTTP:-8080}:80"
-    volumes:
-      - ./web:/usr/share/nginx/html:ro
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - "${PORT_HTTP:-8080}:8000"
+
+  # When running local Docker Compose, backend serves both API and web.
+  # In this layout you connect directly to backend:8000 → nginx not needed.
+  # If you want nginx reverse-proxy anyway (production hardening), uncomment:
+  #
+  # web:
+  #   image: nginx:1.27-alpine
+  #   restart: unless-stopped
+  #   depends_on: [backend]
+  #   ports: ["${PORT_HTTP:-8080}:80"]
+  #   volumes:
+  #     - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
 
 volumes:
   pgdata:

@@ -1,0 +1,30 @@
+# Render Blueprint — 1-click deploy (free plan, no expiry).
+# Database is external (Neon, free forever) — Render asks for DATABASE_URL during deploy.
+
+services:
+  - type: web
+    name: abss-video-packing
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false            # Render prompts: paste Neon connection string
+      - key: VP_ADMIN_PASSWORD
+        sync: false            # Render prompts: set admin password
+      - key: VP_SECRET_KEY
+        generateValue: true
+      - key: VP_LICENSE_MASTER_SECRET
+        value: VP-MASTER-2026-ABSS-COLTD
+      - key: VP_ADMIN_EMAIL
+        value: admin@abss.co.th
+      - key: VP_STORAGE_ROOT
+        value: /tmp/storage    # free plan has no persistent disk
+      - key: VP_WEB_DIR
+        value: /app/web
+      - key: VP_CORS_ORIGINS
+        value: "*"

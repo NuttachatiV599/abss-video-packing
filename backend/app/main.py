@@ -1,8 +1,11 @@
-"""FastAPI entry — mounts all routers under /api."""
+"""FastAPI entry — mounts all routers under /api + serves static web at /."""
 import logging
+import os
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .database import Base, engine, SessionLocal
@@ -41,3 +44,19 @@ def health():
 for r in (auth.router, stations.router, users.router, recordings.router,
           license.router, audit.router, settings_api.router, dashboard.router):
     app.include_router(r, prefix="/api")
+
+
+# ---- Static web (mount LAST so /api takes priority) ----
+WEB_DIR = Path(os.environ.get("VP_WEB_DIR", "/app/web"))
+
+
+@app.get("/admin")
+def admin_redirect():
+    return RedirectResponse("/admin.html")
+
+
+if WEB_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="static")
+    log.info("Serving static web from: %s", WEB_DIR)
+else:
+    log.warning("Web dir not found: %s — static UI disabled", WEB_DIR)
